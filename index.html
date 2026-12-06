@@ -1,0 +1,2441 @@
+<title>Orrery</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tenor+Sans&family=Figtree:wght@400;500;600&display=swap">
+<style>
+/* Layout: full-bleed living sky on canvas; thin HUD on top, a quiet glass dock of body cards at the bottom. Single deliberate night look. */
+:root{
+  --void:#05060f;
+  --ink:#eceffe;
+  --muted:#a3acd6;
+  --panel:rgba(12,14,34,.74);
+  --line:rgba(190,200,255,.18);
+  --halo:#ffd9a0;
+  --warm:#7fe0c3;
+  --rose:#ff9db4;
+  --f-display:"Tenor Sans","Optima","Candara",serif;
+  --f-ui:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%;background:var(--void);color:var(--ink)}
+[hidden]{display:none!important}
+body{font-family:var(--f-ui);overflow:hidden;-webkit-user-select:none;user-select:none}
+#app{position:relative;height:100%;overflow:hidden;background:var(--void)}
+#sky{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.ui{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px}
+.hud{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat.right{align-items:flex-end}
+.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.big{font-family:var(--f-display);font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--ink)}
+#year{white-space:nowrap}
+#year.long{font-size:21px;line-height:1.24}
+.toast{align-self:center;margin-top:4px;padding:8px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--line);
+  font-size:14px;color:var(--ink);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:opacity .4s;text-align:center;max-width:100%}
+.toast.fade{opacity:0}
+.spacer{flex:1}
+.dock{pointer-events:auto;display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:22px;background:var(--panel);
+  border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);width:100%;box-sizing:border-box}
+.hint{margin:0;font-size:13px;line-height:1.4;color:var(--muted);text-align:center;text-wrap:balance}
+.hand{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.card{font:inherit;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border-radius:16px;
+  background:rgba(255,255,255,.04);border:1px solid var(--line);cursor:pointer;min-height:92px;transition:transform .15s,border-color .15s,background .15s}
+.card:focus-visible,.btn:focus-visible{outline:2px solid var(--halo);outline-offset:2px}
+.card[aria-pressed="true"]{border-color:var(--halo);background:rgba(255,217,160,.09);transform:translateY(-3px)}
+.card:disabled{opacity:.4;cursor:default;transform:none}
+.orb{width:22px;height:22px;border-radius:50%}
+.card .name{font-size:13px;font-weight:600}
+.card .desc{font-size:11px;color:var(--muted);text-align:center;line-height:1.3}
+.actions{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.btn{font:inherit;font-size:13px;font-weight:500;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:999px;
+  min-height:40px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn:disabled{opacity:.35;cursor:default}
+.btn.primary{background:var(--halo);color:#1b1428;border-color:var(--halo);font-weight:600}
+.results{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(3,4,12,.55);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px}
+.res-card{width:100%;max-width:400px;max-height:100%;overflow:auto;box-sizing:border-box;padding:22px;border-radius:24px;background:var(--panel);
+  border:1px solid var(--line);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);display:flex;flex-direction:column;gap:14px}
+.res-card h2{margin:0;font-family:var(--f-display);font-weight:400;font-size:28px;letter-spacing:.06em;text-wrap:balance}
+.res-total{font-family:var(--f-display);font-size:44px;font-variant-numeric:tabular-nums;color:var(--halo)}
+.rows{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.rows li{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:6px 0;border-bottom:1px solid var(--line)}
+.rows li span:last-child{font-variant-numeric:tabular-nums;color:var(--ink)}
+.rows li span:first-child{color:var(--muted);min-width:0}
+.rows li small{display:block;margin-top:2px;font-size:12px;line-height:1.4;color:var(--muted);opacity:.8}
+.rows li span:first-child:has(small){color:var(--ink)}
+.follow{pointer-events:auto;width:100%;max-width:420px;box-sizing:border-box;padding:14px 16px;border-radius:20px;
+  background:rgba(12,14,34,.62);border:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  display:flex;flex-direction:column;gap:10px;transition:opacity .4s ease,transform .4s ease}
+.follow.hide{opacity:0;transform:translateY(12px);pointer-events:none}
+.f-head{display:flex;flex-direction:column;align-items:center;gap:2px}
+.f-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin:0}
+.f-stats div{display:flex;flex-direction:column;gap:1px;min-width:0}
+.f-stats dt{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.f-stats dd{margin:0;font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums}
+.f-stats dd.good{color:var(--warm)}
+.f-parts{margin:-2px 0 0;font-size:12px;line-height:1.45;color:var(--muted);text-align:center;text-wrap:balance}
+.f-parts:empty{display:none}
+.f-life{display:flex;align-items:center;gap:10px;justify-content:center}
+.f-life-lab{font-size:13px;color:#b8f5c4;white-space:nowrap}
+.f-bar{flex:0 1 120px;height:4px;border-radius:2px;background:rgba(184,245,196,.15);overflow:hidden}
+.f-bar span{display:block;height:100%;width:0;background:#b8f5c4;border-radius:2px;transition:width .4s}
+.slot.alive{outline:1.5px solid rgba(184,245,196,.85);outline-offset:2px}
+.f-note{margin:0;font-size:13px;color:var(--halo);text-align:center;min-height:0}
+.f-note:empty{display:none}
+.f-actions{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px}
+.f-actions .btn{justify-content:center;padding:0}
+.f-stand{justify-content:center;border-color:rgba(255,217,160,.45);color:var(--halo)}
+.surface{position:absolute;inset:0;z-index:5;background:#03040b;transition:opacity .6s ease}
+.surface.fading{opacity:0}
+.surface canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.s-top{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 18px);display:flex;flex-direction:column;align-items:center;gap:2px;
+  pointer-events:none;text-shadow:0 1px 12px rgba(3,4,12,.9)}
+.s-actions{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);display:flex;justify-content:center;gap:10px;padding:0 16px}
+.s-actions .btn{justify-content:center}
+#sBack{min-width:150px}
+.s-shot{background:rgba(12,14,34,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.saved-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.saved-list li{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}
+.saved-list .sv-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.saved-list .sv-t b{font-weight:600;font-size:14px}
+.saved-list .sv-t span{font-size:12px;color:var(--muted)}
+.saved-list .btn{min-height:34px;padding:0 12px}
+.saved-empty{margin:0;color:var(--muted);font-size:14px}
+.cine-cap{position:absolute;left:0;right:0;top:22%;text-align:center;pointer-events:none;font-family:var(--f-display);font-size:20px;
+  letter-spacing:.12em;color:var(--ink);text-shadow:0 1px 14px rgba(3,4,12,.95);opacity:0;transition:opacity .8s ease;padding:0 24px;text-wrap:balance}
+.cine-cap.on{opacity:1}
+.dock-wrap{position:relative;align-self:center;width:100%;max-width:520px;pointer-events:none;display:flex;flex-direction:column}
+.dock-wrap>.portrait,.dock-wrap>.follow{position:absolute;left:0;right:0;bottom:calc(100% + 8px);margin-inline:auto}
+.portrait{pointer-events:none;width:fit-content;display:flex;flex-direction:column;align-items:center;gap:2px;margin-bottom:8px;
+  transition:opacity .4s ease,transform .4s ease;text-align:center;opacity:.62;
+  background:radial-gradient(closest-side,rgba(3,4,12,.42),rgba(3,4,12,.18) 60%,rgba(3,4,12,0));padding:0 24px 6px}
+.portrait.hide{opacity:0;transform:translateY(10px) scale(.96)}
+.portrait canvas{width:220px;height:170px;max-width:100%}
+.p-info{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:-8px;text-shadow:0 1px 10px rgba(3,4,12,.9),0 0 2px rgba(3,4,12,.8)}
+.p-kicker{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.p-name{font-family:var(--f-display);font-size:24px;letter-spacing:.05em;color:var(--ink)}
+.p-line{font-size:13px;color:var(--ink)}
+.p-score{font-size:12px;color:var(--warm)}
+@media (prefers-reduced-motion:reduce){.portrait{transition:none}}
+.dock-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 -2px}
+.dock-sel{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);min-width:0;visibility:hidden}
+.dock.collapsed .dock-sel{visibility:visible}
+.orb.small{width:12px;height:12px;flex:none}
+.dock-toggle{font:inherit;font-size:12px;color:var(--muted);background:none;border:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+  min-height:32px;padding:0 4px}
+.dock-toggle svg{transition:transform .2s}
+.dock.collapsed .dock-toggle svg{transform:rotate(180deg)}
+.dock-toggle:focus-visible{outline:2px solid var(--halo);outline-offset:2px;border-radius:8px}
+.dock.collapsed .hint,.dock.collapsed .hand{display:none}
+.star-btn{pointer-events:auto;font:inherit;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);background:none;border:none;
+  padding:4px 0;margin:-4px 0;cursor:pointer;display:inline-flex;align-items:center;gap:7px;min-height:24px}
+.star-btn:focus-visible{outline:2px solid var(--halo);outline-offset:2px;border-radius:6px}
+.star-dot{width:8px;height:8px;border-radius:50%}
+.star-i{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;border:1px solid var(--line);
+  font-family:var(--f-display);font-size:9px;letter-spacing:0;text-transform:none}
+.rp-open{justify-content:center}
+.replay{position:absolute;inset:auto 0 0 0;pointer-events:none;display:flex;justify-content:center;
+  padding:0 max(16px,env(safe-area-inset-left,0px)) max(14px,env(safe-area-inset-bottom,0px))}
+.rp-panel{width:100%;max-width:520px;box-sizing:border-box;padding:12px 14px;border-radius:20px;background:var(--panel);border:1px solid var(--line);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;flex-direction:column;gap:8px}
+.rp-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.rp-year{font-family:var(--f-display);font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rp-state{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.rp-bar{position:relative;height:4px;border-radius:2px;background:rgba(190,200,255,.16)}
+.rp-fill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:var(--halo)}
+.rp-head{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--halo);box-shadow:0 0 10px rgba(255,217,160,.7);left:0}
+.rp-ticks span{position:absolute;top:-3px;width:2px;height:10px;margin-left:-1px;border-radius:1px;background:rgba(236,239,254,.45)}
+.rp-ticks span.life{background:#b8f5c4}
+.rp-hint{margin:0;font-size:12px;color:var(--muted);text-align:center}
+.rp-exit{pointer-events:auto;justify-content:center}
+.res-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.res-actions .btn{justify-content:center}
+.res-card .btn.primary{justify-content:center}
+.hud-right{display:flex;align-items:flex-start;gap:10px}
+.help-btn{pointer-events:auto;font:inherit;font-family:var(--f-display);font-size:16px;color:var(--ink);width:36px;height:36px;border-radius:50%;
+  border:1px solid var(--line);background:var(--panel);cursor:pointer;margin-top:4px}
+.help-btn:focus-visible{outline:2px solid var(--halo);outline-offset:2px}
+.help-sec{display:flex;flex-direction:column;gap:6px}
+.help-sec h3{margin:0;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--halo);font-weight:600}
+.help-sec p{margin:0;font-size:14px;line-height:1.5;color:var(--ink)}
+.help-sec p.muted{color:var(--muted)}
+.legend{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 10px;align-items:center;font-size:14px}
+.legend .pts{font-variant-numeric:tabular-nums;color:var(--halo);text-align:right}
+.chip{width:14px;height:14px;border-radius:50%}
+.diagram{display:block;width:100%;max-width:100%;height:auto}
+.dock.cancel{border-color:var(--rose);box-shadow:0 0 0 1px var(--rose),0 0 24px rgba(255,157,180,.25)}
+.dock.cancel .hint{color:var(--rose)}
+.tracker{display:flex;gap:7px;align-items:center;padding-top:6px}
+.slot{width:9px;height:9px;border-radius:50%;box-sizing:border-box;border:1.5px solid rgba(255,217,160,.75);box-shadow:0 0 8px rgba(255,217,160,.45);transition:all .3s}
+.slot.used{border-color:transparent}
+.slot.lost{opacity:.3;box-shadow:none}
+.switch{font:inherit;font-size:13px;font-weight:500;color:var(--ink);background:transparent;border:none;padding:0 2px;min-height:40px;
+  display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.switch:focus-visible{outline:2px solid var(--halo);outline-offset:2px;border-radius:999px}
+.track{position:relative;width:44px;height:26px;border-radius:13px;background:rgba(255,255,255,.12);border:1px solid var(--line);transition:background .2s}
+.knob{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#cdd3f0;transition:transform .2s,background .2s}
+.switch[aria-checked="true"] .track{background:var(--halo);border-color:var(--halo)}
+.switch[aria-checked="true"] .knob{transform:translateX(18px);background:#1b1428}
+@media (prefers-reduced-motion:reduce){.card,.toast,.slot,.track,.knob{transition:none}}
+</style>
+
+<div id="app">
+  <canvas id="sky" aria-label="Star system. Touch empty sky, then drag to launch the selected world." role="img"></canvas>
+  <div class="ui">
+    <header class="hud">
+      <div class="stat"><button class="star-btn eyebrow" id="starName" type="button" aria-label="About this star"><span class="star-dot" id="starDot"></span><span id="starLabel">Yellow star</span><span class="star-i" aria-hidden="true">i</span></button><span class="big" id="year">Year 0</span></div>
+      <div class="tracker" id="tracker" role="img" aria-label="No worlds placed yet"></div>
+      <div class="hud-right">
+        <div class="stat right"><span class="eyebrow">Score</span><span class="big" id="score">0</span></div>
+        <button class="help-btn" id="helpBtn" type="button" aria-label="How to play">?</button>
+      </div>
+    </header>
+    <div id="toast" class="toast fade" aria-live="polite"></div>
+    <div class="spacer"></div>
+    <div class="cine-cap" id="cineCap" aria-live="polite"></div>
+    <div class="dock-wrap">
+    <div class="portrait hide" id="portrait" aria-hidden="true">
+      <canvas id="portraitCv" width="220" height="170"></canvas>
+      <div class="p-info">
+        <span class="p-kicker" id="pKicker">Rocky world</span>
+        <span class="p-name" id="pName">Velis</span>
+        <span class="p-line" id="pLine">Ember. Dense, pulls harder.</span>
+        <span class="p-score" id="pScore">Scores in the warm zone</span>
+      </div>
+    </div>
+    <section class="follow hide" id="follow" aria-label="Followed world" aria-hidden="true">
+      <div class="f-head">
+        <span class="p-kicker" id="fKicker">Rocky world</span>
+        <span class="p-name" id="fName">Velis</span>
+      </div>
+      <dl class="f-stats">
+        <div><dt>Zone</dt><dd id="fZone">In the warm zone</dd></div>
+        <div><dt id="fTimeLab">Time in warm zone</dt><dd id="fTime">82%</dd></div>
+        <div><dt>Points so far</dt><dd id="fPts">43</dd></div>
+        <div><dt>One orbit</dt><dd id="fYear">48 years</dd></div>
+      </dl>
+      <p class="f-parts" id="fParts"></p>
+      <div class="f-life" id="fLifeRow" hidden><span class="f-life-lab" id="fLife">No life yet</span><span class="f-bar" aria-hidden="true"><span id="fLifeBar"></span></span></div>
+      <p class="f-note" id="fNote"></p>
+      <button class="btn f-stand" id="fStand" type="button">Stand on Velis</button>
+      <div class="f-actions">
+        <button class="btn" id="fPrev" type="button" aria-label="Previous world">‹</button>
+        <button class="btn primary" id="fBack" type="button">Back to system</button>
+        <button class="btn" id="fNext" type="button" aria-label="Next world">›</button>
+      </div>
+    </section>
+    <footer class="dock" id="dock">
+      <div class="dock-top">
+        <span class="dock-sel" id="dockSel"><span class="orb small" id="dockSelOrb"></span><span id="dockSelName"></span></span>
+        <button class="dock-toggle" id="dockToggle" type="button" aria-expanded="true" aria-controls="hand">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+          <span id="dockToggleLabel">Hide cards</span>
+        </button>
+      </div>
+      <p class="hint" id="hint">Touch the sky where a world should start, then drag the way it should travel.</p>
+      <div class="hand" id="hand"></div>
+      <div class="actions">
+        <button class="btn" id="rewindBtn" type="button">Undo last world</button>
+        <button class="btn" id="pauseBtn" type="button" hidden>Pause</button>
+        <button class="btn" id="skipBtn" type="button" hidden>Skip to the end</button>
+        <button class="btn primary" id="resultsBtn" type="button" hidden>See results</button>
+        <button class="switch" id="soundBtn" type="button" role="switch" aria-checked="true"><span class="track" aria-hidden="true"><span class="knob"></span></span>Sound</button>
+        <button class="switch" id="hapticBtn" type="button" role="switch" aria-checked="true"><span class="track" aria-hidden="true"><span class="knob"></span></span>Vibration</button>
+        <button class="btn" id="newBtn" type="button">New system</button>
+        <button class="btn" id="savedBtn" type="button">Saved replays</button>
+      </div>
+    </footer>
+    </div>
+  </div>
+  <div class="replay" id="replay" hidden>
+    <div class="rp-panel">
+      <div class="rp-row"><span class="rp-year" id="rpYear">Year 0</span><span class="rp-state" id="rpState">Replay</span></div>
+      <div class="rp-bar" aria-hidden="true"><div class="rp-ticks" id="rpTicks"></div><span class="rp-fill" id="rpFill"></span><span class="rp-head" id="rpHead"></span></div>
+      <p class="rp-hint">Swipe anywhere: right to fast-forward, left to rewind. Tap a world to follow it, or the sky to pause.</p>
+      <button class="btn primary rp-exit" id="rpExit" type="button">Done watching</button>
+    </div>
+  </div>
+  <div class="surface" id="surface" hidden>
+    <canvas id="surfCv"></canvas>
+    <div class="s-top"><span class="p-kicker" id="sKicker">Standing on a Terra world</span><span class="p-name" id="sName">Velis</span></div>
+    <div class="s-actions"><button class="btn primary" id="sBack" type="button">Back to orbit</button><button class="btn s-shot" id="sShot" type="button">Save picture</button></div>
+  </div>
+  <div class="results" id="results" hidden>
+    <div class="res-card" role="dialog" aria-labelledby="resTitle">
+      <span class="eyebrow" id="resStar">Yellow star · 1 billion years</span>
+      <h2 id="resTitle">Your system endured</h2>
+      <div class="res-total" id="resTotal">0</div>
+      <ul class="rows" id="resRows"></ul>
+      <button class="btn primary" id="againBtn" type="button">Build another system</button>
+      <button class="btn rp-open" id="replayBtn" type="button">Watch the replay</button>
+      <div class="res-actions"><button class="btn" id="saveRunBtn" type="button">Save this replay</button><button class="btn" id="savedBtn2" type="button">Saved replays</button></div>
+      <div class="res-actions">
+        <button class="btn" id="sameStarBtn" type="button">Same star again</button>
+        <button class="btn" id="admireBtn" type="button">Watch your system</button>
+      </div>
+    </div>
+  </div>
+  <div class="results" id="saved" hidden>
+    <div class="res-card" role="dialog" aria-labelledby="savedTitle">
+      <h2 id="savedTitle">Saved replays</h2>
+      <p class="muted" style="margin:0;font-size:13px">Kept on this device and playable offline. Tap Watch to relive a run: scrub, follow worlds, and stand on them.</p>
+      <ul class="saved-list" id="savedList"></ul>
+      <button class="btn primary" id="savedClose" type="button" style="justify-content:center">Close</button>
+    </div>
+  </div>
+  <div class="results" id="help" hidden>
+    <div class="res-card" role="dialog" aria-labelledby="helpTitle">
+      <h2 id="helpTitle">How to play</h2>
+      <div class="help-sec">
+        <h3>Your goal</h3>
+        <p>Score as many points as you can by year one billion. Place 5 to 7 worlds around your star, then watch the Long Night. Life scores the most: the more complex the life on a world at the end, the more it is worth.</p>
+        <p class="muted">Life begins on a rocky world in the warm zone. Over time it turns green, then thrives. Terra worlds grow life fastest, dry Dune worlds more slowly, and volcanic Ember worlds slowest of all. Outside the warm zone it slowly fades, faster the farther out, and grows back on return; if it fades completely it is lost. A merge wipes life out (it can start again), and a comet strike knocks it back a stage. Giants are its guardians.</p>
+      </div>
+      <svg class="diagram" viewBox="0 0 320 140" role="img" aria-label="The star on the left, the warm zone band, and the frost line farther out">
+        <defs><radialGradient id="hs" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff4d6"/><stop offset=".5" stop-color="#ffd27a"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient></defs>
+        <rect width="320" height="140" rx="14" fill="#090b1e"/>
+        <circle cx="-20" cy="70" r="150" fill="none" stroke="#7fe0c3" stroke-opacity=".14" stroke-width="54"/>
+        <circle cx="-20" cy="70" r="150" fill="none" stroke="#7fe0c3" stroke-opacity=".45" stroke-dasharray="2 5"/>
+        <circle cx="-20" cy="70" r="270" fill="none" stroke="#9fd8ff" stroke-opacity=".5" stroke-dasharray="4 5"/>
+        <circle cx="10" cy="70" r="34" fill="url(#hs)"/>
+        <circle cx="128" cy="62" r="6" fill="#f2c08c"/>
+        <circle cx="200" cy="98" r="11" fill="#c9a8ff"/>
+        <circle cx="282" cy="54" r="6" fill="#9fe3ff"/>
+        <text x="128" y="26" fill="#7fe0c3" font-size="10" font-family="Figtree, system-ui, sans-serif" text-anchor="middle" letter-spacing="1">WARM ZONE</text>
+        <text x="270" y="122" fill="#9fd8ff" font-size="10" font-family="Figtree, system-ui, sans-serif" text-anchor="middle" letter-spacing="1">FROST LINE</text>
+      </svg>
+      <div class="help-sec">
+        <h3>Placing a world</h3>
+        <p>Pick a card. Touch the sky, then drag along the path it should travel. The dotted line previews its orbit. Release inside the small dashed ring for a near-circle.</p>
+        <p class="muted">Changed your mind? Slide to a screen edge or onto the cards and let go.</p>
+        <p class="muted">Tap any world to follow it up close and see how it is doing. From there, Stand on it to see its sky. Right after you pick a card, taps place that card instead.</p>
+        <p class="muted">Comets fall in from the dark now and then; a glowing marker shows where. Giants protect your system: each comet a giant swallows or bends away is +10. A slow comet passing close to a giant can be captured as a new moon. A comet that strikes a smaller world knocks it off course.</p>
+        <p class="muted">Vibration adds gentle taps for big moments (comet strikes, merges, new life). Turn it off with the Vibration switch. On iPhone it works fully in the app; in the browser, only when placing a world.</p>
+        <p class="muted">Many giants, and some rocky and ice worlds, come with moons. Each moon still there after the Long Night adds 5 points.</p>
+        <p class="muted">Each kind of world comes in variants. Dense ones pull harder on their neighbors; light ones get pushed around more.</p>
+      </div>
+      <div class="help-sec">
+        <h3>Scoring</h3>
+        <div class="legend">
+          <span class="chip" style="background:#eceffe"></span><span>Any world that survives</span><span class="pts">10</span>
+          <span class="chip" style="background:#f2c08c"></span><span>Rocky world, time in the warm zone</span><span class="pts">up to +40</span>
+          <span class="chip" style="background:#9fe3ff"></span><span>Ice world, time past the frost line</span><span class="pts">up to +30</span>
+          <span class="chip" style="background:#c9a8ff"></span><span>Gas giant</span><span class="pts">+20</span>
+          <span class="chip" style="background:#b8f5c4"></span><span>Life at year one billion: microbes</span><span class="pts">+60</span>
+          <span class="chip" style="background:#b8f5c4"></span><span>Life at year one billion: green world</span><span class="pts">+150</span>
+          <span class="chip" style="background:#b8f5c4"></span><span>Life at year one billion: thriving</span><span class="pts">+300</span>
+          <span class="chip" style="background:#ffd9a0"></span><span>Each merge of two worlds</span><span class="pts">+15</span>
+          <span class="chip" style="background:#ffd9a0"></span><span>Each harmony between two worlds</span><span class="pts">+25</span>
+        </div>
+        <p class="muted">Ice worlds inside the frost line slowly melt, trailing a comet-like tail. If too little is left, they dissolve into a fading ring of vapor.</p>
+        <p class="muted">A world glows softly while it sits in its scoring zone. Worlds lost to the star or flung into the void score nothing.</p>
+      </div>
+      <div class="help-sec">
+        <h3>Your star</h3>
+        <p class="muted">Each system starts with a random star, named at the top left. Tap the name to see what it does.</p>
+        <div class="legend">
+          <span class="chip" style="background:#ffd27a"></span><span>Yellow star: balanced, roomy warm zone. 6 worlds</span><span></span>
+          <span class="chip" style="background:#ff8a5c"></span><span>Red dwarf: gentle pull, tight warm zone near the star. 5 worlds</span><span></span>
+          <span class="chip" style="background:#9cc4ff"></span><span>Blue giant: strong pull, wide warm zone, fast orbits. 7 worlds</span><span></span>
+        </div>
+      </div>
+      <div class="help-sec">
+        <h3>Harmony</h3>
+        <p>When two worlds settle into a rhythm, like 2 laps for every 1, a gold line links them and their chimes sync. Try placing the outer world about 1.6 times as far out.</p>
+      </div>
+      <button class="btn primary" id="helpClose" type="button">Back to the sky</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const canvas=$("sky"),mainCtx=canvas.getContext("2d");
+let ctx=mainCtx;   // drawing functions use ctx; the bloom pass points it at the glow canvas
+/* bloom: emissive things are drawn again at quarter size, then blurred by repeated downscaling */
+const glow=document.createElement("canvas"),gctx=glow.getContext("2d");
+const mips=[1,2,3].map(()=>{const c=document.createElement("canvas");return {c,x:c.getContext("2d")}});
+const GLOW_SCALE=.25;
+const reduced=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- tuning ---------- */
+const TUNE={
+  flowSpeed:1,        // time keeps flowing while you build
+  aimSpeed:0.3,       // time slows while your finger is down
+  nightDelay:3,       // real seconds after the last world before the Long Night
+  nightSim:80,        // sim seconds in the Long Night (the clock ends at exactly 1 billion years)
+  nightSpeed:1.8,     // top speed of the Long Night (slower, so life can be watched)
+  nightBeat:0.6,      // seconds between notes in the Long Night melody
+  nightRamp:4,        // real seconds to ease up to top speed
+  pluckGap:0.35,      // minimum seconds between any two chimes
+  chimeRest:2.5,      // minimum seconds before the same world chimes again
+  yearsPerSim:10,
+  dt:1/240,
+  soft:3,
+  dragK:1.5,          // world velocity per screen px dragged
+  snapPx:16,
+  ejectR:3.2,         // x worldR
+  previewSim:6,
+  meltRate:.04,       // ice melting: fraction of original mass lost per sim second, times ((frost/r)^2 - 1)
+  meltGone:.15,       // below this share of its original mass, an ice world dissolves
+  trailArc:1.6,       // radians of orbit a trail covers (about a quarter turn)
+  trailMax:190,
+  cometFirst:16,      // sim seconds after the first world before the first comet
+  cometGap:[24,36],   // sim seconds between comets while building
+  cometNightGap:[16,24], // and during the Long Night
+  lifeTH:[20,50,95],  // sim seconds in the warm zone to reach microbes, a green world, thriving
+  lifeFade:.25,       // outside the warm zone life slowly fades (per sim second, faster the farther out)
+  lifeSlack:5,        // a stage only drops once life fades this far below it (no flickering)
+  lifePts:[0,60,150,300], // points for the life on a world at the end: none, microbes, green world, thriving
+  cometWarn:2.2,      // real seconds the entry marker shows before a comet arrives
+  cometMass:.12,      // comet mass as a share of a standard rocky world
+  shieldR:7.5,          // a giant bends comets passing within this many of its radii
+  shieldBend:.13,     // radians of bending that count as a deflection
+  captureR:6,         // giants can capture comets passing within this many radii...
+  surfSpeed:.2,       // time runs at this share of normal while you stand on a world
+  surfDay:60,         // real seconds for one day on a world (the star rising and setting)
+  momentSpeed:.2,     // Long Night slow motion: share of normal speed while something happens
+  momentHold:1.8,     // real seconds it lingers after an event
+  captureAssist:2.2   // ...moving slower than this multiple of the giant's escape speed (a gentle assist)
+};
+const STARS=[
+  {name:"Yellow star",GM:2.7e6,color:"#ffd27a",core:"#fff4d6",radius:16,warm:[85,170],frost:220,worlds:6,desc:"Balanced pull and a roomy warm zone. Place 6 worlds.",
+   neb:[[150,110,255],[70,190,210],[255,130,180],[110,130,255]]},
+  {name:"Red dwarf",GM:1.6e6,color:"#ff8a5c",core:"#ffe0cc",radius:12,warm:[52,112],frost:170,worlds:5,desc:"Gentle pull, but the warm zone hugs the star. Place 5 worlds.",
+   neb:[[255,110,130],[255,165,95],[175,85,210],[230,90,160]]},
+  {name:"Blue giant",GM:4.3e6,color:"#9cc4ff",core:"#f2f7ff",radius:21,warm:[132,225],frost:275,worlds:7,desc:"Strong pull and a wide warm zone. Worlds move fast. Place 7 worlds.",
+   neb:[[90,170,255],[120,110,255],[110,230,230],[170,140,255]]}
+];
+const TYPES={
+  rocky:{label:"Rocky world",desc:"Scores in the warm zone",m:0.0008,r:5,color:"#f2c08c"},
+  ice:{label:"Ice world",desc:"Scores past the frost line, melts near the star",m:0.0005,r:5.5,color:"#9fe3ff"},
+  gas:{label:"Gas giant",desc:"Heavy. Bends nearby orbits",m:0.008,r:11,color:"#c9a8ff"}
+};
+/* each type comes in three variants with their own color, size and pull */
+const VARIANTS={
+  rocky:[{name:"Terra",color:"#7fd1ae",mm:1,rm:1,trait:"Best for life",life:1},
+         {name:"Ember",color:"#f0906c",mm:1.8,rm:.85,trait:"Dense, pulls harder. Life is very difficult here",life:.5},
+         {name:"Dune",color:"#e9c48c",mm:.6,rm:1.1,trait:"Light, easily nudged. Dry, so life is difficult here",life:.75}],
+  ice:[{name:"Glacier",color:"#9fe3ff",mm:1,rm:1,trait:"Balanced"},
+       {name:"Frost",color:"#e4edff",mm:.6,rm:.9,trait:"Light. Easily nudged"},
+       {name:"Deep ice",color:"#8c9dff",mm:1.7,rm:1.05,trait:"Dense. Pulls harder"}],
+  gas:[{name:"Amethyst",color:"#c9a8ff",mm:1,rm:1,trait:"Heavy. Bends orbits"},
+       {name:"Ringed",color:"#f0cd92",mm:.8,rm:.95,ring:true,trait:"Ringed. A bit lighter"},
+       {name:"Rose",color:"#f4a3c2",mm:1.4,rm:1.1,trait:"Heaviest. Strong pull"}]
+};
+const WEIGHTS=[["rocky",.42],["ice",.33],["gas",.25]];
+
+/* ---------- state ---------- */
+let S=null, hist=[], view={cx:0,cy:0,scale:1}, W=0,H=0,dpr=1, bg=null, twinkles=[], nebula=[];
+let aim=null, selected=0, paused=false, announced=new Set(), particles=[], waves=[], floaters=[], dust=[], audio=null, soundOn=true, lastT=0, idSeq=1;
+
+const SYL=["Vel","Ora","Thal","Ise","Kor","Myr","Ael","Sen","Lu","Cael","Nym","Ves","Ery","Zeph","Ith","Sol"];
+const SUF=["a","is","on","eth","ara","ine","os","ia"];
+function rname(){return SYL[Math.floor(Math.random()*SYL.length)]+SUF[Math.floor(Math.random()*SUF.length)]}
+function pickType(){let x=Math.random(),acc=0;for(const [t,w] of WEIGHTS){acc+=w;if(x<=acc)return t}return "rocky"}
+/* a card is a type plus a variant; "notType" keeps the hand from being all one type */
+function pickCard(notType){let t;do{t=pickType()}while(t===notType);const v=Math.floor(Math.random()*3);
+  const seed=Math.floor(Math.random()*1e9);
+  return {type:t,v,color:jitterColor(VARIANTS[t][v].color),name:rname(),seed,moons:makeMoons(t,seed)}}
+/* moons: giants usually have one (sometimes two), some rocky and ice worlds have one.
+   k = orbit radius in planet radii, s = moon size in planet radii */
+const MOON_COLORS=["#cfc8bd","#b9b2a8","#d8d2c4","#c4b29a","#aeb8c8","#c9c0d6"];
+function makeMoons(type,seed){
+  const rnd=mulberry(seed^0x6d6f6f6e),chance=type==="gas"?.7:type==="rocky"?.28:.18;
+  if(rnd()>chance)return [];
+  const n=type==="gas"&&rnd()<.25?2:1,out=[];
+  for(let i=0;i<n;i++)out.push({k:2.4+i*1.1+rnd()*.4,s:type==="gas"?.15+rnd()*.07:.26+rnd()*.1,ph:rnd()*6.283,
+    color:MOON_COLORS[Math.floor(rnd()*MOON_COLORS.length)],seed:Math.floor(rnd()*1e9),name:rname()});
+  return out;
+}
+const moonObj=m=>({type:"moon",vname:"Moon",color:m.color,seed:m.seed,ring:false});
+/* every world gets its own shade: the variant's color nudged a little in hue, saturation and lightness */
+function hexToHsl(hex){const n=parseInt(hex.slice(1),16);let r=(n>>16)/255,g=(n>>8&255)/255,b=(n&255)/255;
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2;let h=0,s=0;
+  if(mx!==mn){const d=mx-mn;s=l>.5?d/(2-mx-mn):d/(mx+mn);h=mx===r?(g-b)/d+(g<b?6:0):mx===g?(b-r)/d+2:(r-g)/d+4;h/=6}
+  return [h*360,s,l]}
+function hslToHex(h,s,l){h=((h%360)+360)%360/360;const f=n=>{const k=(n+h*12)%12,a=s*Math.min(l,1-l);
+  return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1))))};
+  return "#"+[f(0),f(8),f(4)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+function jitterColor(hex){const [h,s,l]=hexToHsl(hex);
+  return hslToHex(h+(Math.random()-.5)*36,Math.max(0,Math.min(1,s+(Math.random()-.5)*.2)),Math.max(.45,Math.min(.9,l+(Math.random()-.5)*.14)))}
+const cardColor=c=>c.color||VARIANTS[c.type][c.v].color;
+function freshHand(){const h=[pickCard(),pickCard()];h.push(pickCard(h[0].type===h[1].type?h[0].type:null));return h}
+function refill(i){const o=S.hand.filter((_,j)=>j!==i);S.hand[i]=pickCard(o[0].type===o[1].type?o[0].type:null)}
+const V=c=>VARIANTS[c.type][c.v];
+function cardName(c){const v=V(c);
+  if(c.type==="gas")return v.name+" giant";
+  if(c.type==="ice")return v.name==="Deep ice"?"Deep ice world":v.name+" ice world";
+  return v.name+" world";}
+
+function newSystem(forceStar){
+  const star=forceStar||STARS[Math.floor(Math.random()*STARS.length)];
+  S={star,count:star.worlds,GM:star.GM,worldR:star.frost*1.35,bodies:[],hand:freshHand(),turn:0,simTime:0,years:0,mode:"flow",
+     simLeft:0,nightIn:0,nightBeat:0,beatIdx:0,finalScore:0,lost:[],placed:[],seed:Math.floor(Math.random()*1e9),
+     comets:[],cometIn:TUNE.cometFirst,cometWarn:null};
+  if(REPLAY.active)endReplay(false);recReset();
+  savedThisRun=false;{const sb=$("saveRunBtn");if(sb){sb.textContent="Save this replay";sb.disabled=false}}
+  hist=[];announced=new Set();particles=[];waves=[];floaters=[];dust=[];streams=[];selected=0;aim=null;setPaused(false);
+  $("results").hidden=true;hidePortrait();stopFollow();resetCine();armed=false;
+  applyTheme();
+  dockCollapsed=false;$("dock").classList.remove("collapsed");$("dockToggle").setAttribute("aria-expanded","true");$("dockToggleLabel").textContent="Hide cards";
+  syncUI();
+  resize();
+  toast(star.name+": "+star.desc+" Life in the warm zone scores the most.",7000);
+}
+
+/* ---------- physics ---------- */
+function computeAcc(sys){
+  const B=sys.bodies,GM=sys.GM,e2=TUNE.soft*TUNE.soft;
+  for(const b of B){const r2=b.x*b.x+b.y*b.y,r=Math.sqrt(r2),f=-GM/(r2*r);b.ax=b.x*f;b.ay=b.y*f}
+  for(let i=0;i<B.length;i++){const a=B[i];
+    for(let j=i+1;j<B.length;j++){const c=B[j];
+      const dx=c.x-a.x,dy=c.y-a.y,d2=dx*dx+dy*dy+e2,inv=1/(d2*Math.sqrt(d2));
+      const fa=GM*c.m*inv,fc=GM*a.m*inv;
+      a.ax+=dx*fa;a.ay+=dy*fa;c.ax-=dx*fc;c.ay-=dy*fc;}}
+}
+function step(sys,dt){
+  const B=sys.bodies;
+  for(const b of B){b.vx+=b.ax*dt*.5;b.vy+=b.ay*dt*.5;b.x+=b.vx*dt;b.y+=b.vy*dt}
+  computeAcc(sys);
+  for(const b of B){b.vx+=b.ax*dt*.5;b.vy+=b.ay*dt*.5}
+}
+/* returns list of events */
+function resolve(sys,live){
+  const B=sys.bodies,ev=[];let changed=false;
+  for(let i=B.length-1;i>=0;i--){const b=B[i],r=Math.hypot(b.x,b.y);
+    if(r<sys.star.radius+b.r*.5){ev.push({k:"swallow",b});B.splice(i,1);changed=true;continue}
+    if(r>sys.worldR*TUNE.ejectR){ev.push({k:"eject",b});B.splice(i,1);changed=true;continue}}
+  let merged=true;
+  while(merged){merged=false;
+    outer:for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++){const a=B[i],c=B[j];
+      if(Math.hypot(a.x-c.x,a.y-c.y)<(a.r+c.r)*.85){
+        const m=a.m+c.m,big=a.m>=c.m?a:c,small=big===a?c:a;
+        const n={id:idSeq++,type:big.type,name:big.name,color:big.color,ring:big.ring,vname:big.vname,label:big.label,seed:big.seed,moons:(a.moons||[]).concat(c.moons||[]),m0:a.m+c.m,r0:Math.cbrt(a.r**3+c.r**3),m,r:Math.cbrt(a.r**3+c.r**3),
+          x:(a.x*a.m+c.x*c.m)/m,y:(a.y*a.m+c.y*c.m)/m,vx:(a.vx*a.m+c.vx*c.m)/m,vy:(a.vy*a.m+c.vy*c.m)/m,ax:0,ay:0,
+          merges:a.merges+c.merges+1,shield:(a.shield||0)+(c.shield||0),hits:(a.hits||0)+(c.hits||0),origins:(a.origins||[a.id]).concat(c.origins||[c.id]),t:big.t,tw:big.tw,tf:big.tf,trail:live?big.trail.slice():[],prevY:0,ping:0};
+        if(big.type===small.type&&big.type!=="gas"&&!/ Prime$/.test(n.name))n.name+=" Prime";
+        ev.push({k:"merge",a,c,n});B.splice(j,1);B.splice(i,1,n);merged=true;changed=true;break outer;}}}
+  if(changed)computeAcc(sys);
+  return ev;
+}
+function advance(sys,simDt,live){
+  let t=simDt,ev=[];
+  while(t>1e-9){const h=Math.min(TUNE.dt,t);step(sys,h);t-=h;
+    if(live&&sys.comets&&sys.comets.length)stepComets(sys,h,ev);
+    if(live){let melted=null;
+      for(const b of sys.bodies){const r=Math.hypot(b.x,b.y);b.t+=h;
+        if(r>=sys.star.warm[0]&&r<=sys.star.warm[1])b.tw+=h;if(r>=sys.star.frost)b.tf+=h;
+        /* life: grows while a rocky world is in the warm zone. Outside it slowly fades (faster the farther out),
+           so a world on a stretched orbit that dips out now and then grows more slowly but keeps its life. */
+        if(b.type==="rocky"){const w0=sys.star.warm[0],w1=sys.star.warm[1],inW=r>=w0&&r<=w1,s0=b.stage||0;
+          if(inW){b.L=(b.L||0)+h*lifeRate(b);b.lo=0}
+          else{b.lo=(b.lo||0)+h;if(b.L>0){const out=(r<w0?w0-r:r-w1)/(w1-w0);b.L=Math.max(0,b.L-h*TUNE.lifeFade*(1+4*out))}}
+          const L=b.L||0,TH=TUNE.lifeTH;let st=s0;
+          while(st<3&&L>=TH[st])st++;
+          while(st>1&&L<TH[st-1]-TUNE.lifeSlack)st--;
+          if(st===1&&L<=0)st=0;
+          b.stage=st;
+          if(st>s0)ev.push({k:"lifeStage",b,s:st});
+          else if(st<s0)ev.push(st===0?{k:"lifeLost",b,why:r<w0?"boiled":"froze"}:{k:"lifeFade",b,s:st});}
+        /* ice boils off in starlight: rate grows with the inverse square of distance, zero at the frost line.
+           Losing mass evenly leaves the orbit unchanged; the world shrinks with its remaining volume. */
+        if(b.type==="ice"&&r<sys.star.frost){
+          if(!b.m0){b.m0=b.m;b.r0=b.r}
+          b.melt=Math.pow(sys.star.frost/r,2)-1;b.m-=b.m0*TUNE.meltRate*b.melt*h;
+          b.r=b.r0*Math.cbrt(Math.max(.01,b.m/b.m0));
+          if(b.m<b.m0*TUNE.meltGone)(melted||(melted=[])).push(b);
+        }else b.melt=0;}
+      if(melted)for(const b of melted){sys.bodies.splice(sys.bodies.indexOf(b),1);ev.push({k:"melt",b});computeAcc(sys)}}
+    const e=resolve(sys,live);if(e.length)ev=ev.concat(e);}
+  if(live)sys.simTime+=simDt;
+  return ev;
+}
+
+/* ---------- life ---------- */
+const LIFE_NAMES=["No life yet","Microbes","Green world","Thriving"];
+function lifeRate(b){const v=VARIANTS.rocky.find(q=>q.name===b.vname);return v&&v.life!=null?v.life:1}
+function lifeStage(b){const L=b.L||0;let s=0;for(const t of TUNE.lifeTH)if(L>=t)s++;return s}
+function anyLife(){return S.bodies.some(b=>(b.stage||0)>0)}
+function fmtYears(y){return y<1e6?"Year "+Math.round(y).toLocaleString():y<1e9-1?"Year "+Math.floor(y/1e6).toLocaleString()+" million":"Year 1 billion"}
+
+/* ---------- orbits, harmony, score ---------- */
+function semiMajor(b,GM){const r=Math.hypot(b.x,b.y),v2=b.vx*b.vx+b.vy*b.vy,E=v2/2-GM/r;return E<0?-GM/(2*E):null}
+const RATIOS=[[2,"2:1"],[1.5,"3:2"],[3,"3:1"]];
+function harmonies(){
+  const out=[],B=S.bodies.map(b=>({b,a:semiMajor(b,S.GM)})).filter(o=>o.a&&o.a<S.worldR*1.6);
+  for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++){
+    const Ti=Math.pow(B[i].a,1.5),Tj=Math.pow(B[j].a,1.5),ratio=Math.max(Ti,Tj)/Math.min(Ti,Tj);
+    for(const [R,lab] of RATIOS)if(Math.abs(ratio-R)/R<0.025){out.push({a:B[i].b,c:B[j].b,lab,key:[B[i].b.id,B[j].b.id].sort().join("-")+lab});break}}
+  return out;
+}
+function bodyPoints(b){
+  const r=Math.hypot(b.x,b.y);
+  const wf=b.t>0?b.tw/b.t:(r>=S.star.warm[0]&&r<=S.star.warm[1]?1:0);
+  const ff=b.t>0?b.tf/b.t:(r>=S.star.frost?1:0);
+  /* every source of points, so the panel and the results can show where a world's score comes from */
+  const parts=[];let zone="";const add=(lab,v)=>{if(v)parts.push([lab,v])};
+  if(b.type==="rocky"&&(b.stage||0)>0)add("Life ("+LIFE_NAMES[b.stage].toLowerCase()+")",TUNE.lifePts[b.stage]);
+  add("Survived",10);
+  if(b.type==="rocky"){add(`Warm zone, ${Math.round(wf*100)}% of the time`,Math.round(40*wf));zone=Math.round(wf*100)+"% warm"}
+  if(b.type==="ice"){add(`Past frost line, ${Math.round(ff*100)}% of the time`,Math.round(30*ff));zone=Math.round(ff*100)+"% beyond frost"}
+  if(b.type==="gas"){add("Giant",20);zone="giant"}
+  if(b.merges)add(b.merges>1?`Merged ×${b.merges}`:"Merged",15*b.merges);
+  const mn=(b.moons&&b.moons.length)||0;if(mn)add(mn>1?`${mn} moons`:"1 moon",5*mn);
+  if(b.shield)add(b.shield>1?`Shielded ×${b.shield}`:"Shielded",10*b.shield);
+  const p=parts.reduce((t,q)=>t+q[1],0);
+  return {p,zone,parts};
+}
+function totalScore(){let s=0;for(const b of S.bodies)s+=bodyPoints(b).p;s+=harmonies().length*25;return s}
+
+/* ---------- view ---------- */
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  const app=$("app");W=app.clientWidth;H=app.clientHeight;
+  canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);
+  const top=78,bottom=($("dock").offsetHeight||200)+20,avail=Math.max(160,H-top-bottom);
+  view.cx=W/2;view.cy=top+avail/2;
+  view.scale=Math.min(W*0.96,avail*1.02)/(2*(S?S.worldR:300));updateVS();
+  glow.width=Math.ceil(W*GLOW_SCALE);glow.height=Math.ceil(H*GLOW_SCALE);
+  mips.forEach((m,i)=>{m.c.width=Math.max(1,Math.ceil(glow.width/Math.pow(2,i+1)));m.c.height=Math.max(1,Math.ceil(glow.height/Math.pow(2,i+1)))});
+  buildBackground();
+}
+/* camera: normally centered on the star at zoom 1; merges glide it in. VS is the on-screen scale this frame. */
+const cam={x:0,y:0,z:1};let VS=1;
+function updateVS(){VS=view.scale*cam.z}
+const sx=x=>view.cx+(x-cam.x)*VS, sy=y=>view.cy+(y-cam.y)*VS;
+const wx=px=>(px-view.cx)/VS+cam.x, wy=py=>(py-view.cy)/VS+cam.y;
+
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function buildBackground(){
+  if(!S)return;
+  const rnd=mulberry(S.seed);
+  bg=document.createElement("canvas");bg.width=canvas.width;bg.height=canvas.height;
+  const g=bg.getContext("2d");g.scale(dpr,dpr);
+  const base=g.createLinearGradient(0,0,0,H);base.addColorStop(0,"#03040b");base.addColorStop(.6,"#060818");base.addColorStop(1,"#09081d");
+  g.fillStyle=base;g.fillRect(0,0,W,H);
+  g.globalCompositeOperation="lighter";
+  /* a very faint, wide wash in the star's palette so the darkest areas aren't flat */
+  const hues=S.star.neb;
+  for(let i=0;i<5;i++){const x=rnd()*W,y=rnd()*H,R=(0.5+rnd()*0.5)*Math.max(W,H),c=hues[Math.floor(rnd()*hues.length)];
+    const gr=g.createRadialGradient(x,y,0,x,y,R);gr.addColorStop(0,`rgba(${c[0]},${c[1]},${c[2]},.035)`);gr.addColorStop(1,"rgba(0,0,0,0)");
+    g.fillStyle=gr;g.fillRect(0,0,W,H);}
+  buildNebula(rnd);
+  for(let i=0;i<Math.floor(W*H/900);i++){const x=rnd()*W,y=rnd()*H,s=rnd()<.92?rnd()*.9+.2:rnd()*1.4+.8;
+    g.fillStyle=`rgba(230,235,255,${0.15+rnd()*0.55})`;g.beginPath();g.arc(x,y,s*.6,0,Math.PI*2);g.fill();}
+  g.globalCompositeOperation="source-over";
+  twinkles=[];for(let i=0;i<46;i++)twinkles.push({x:rnd()*W,y:rnd()*H,p:rnd()*6.28,s:rnd()*1.2+.7,sp:.6+rnd()*1.4});
+}
+/* drifting nebula: three wispy layers, each a few random-walk streams of soft color, drawn at low resolution */
+function buildNebula(rnd){
+  nebula=[];
+  const LW=W*1.3,LH=H*1.3,res=.5,hues=S.star.neb;
+  for(let l=0;l<3;l++){
+    const c=document.createElement("canvas");c.width=Math.ceil(LW*res);c.height=Math.ceil(LH*res);
+    const g=c.getContext("2d");g.scale(res,res);g.globalCompositeOperation="lighter";
+    const streams=3+Math.floor(rnd()*2);
+    for(let s=0;s<streams;s++){
+      let x=rnd()*LW,y=rnd()*LH,dir=rnd()*6.283;const col=hues[Math.floor(rnd()*hues.length)],R0=(0.12+rnd()*0.14)*Math.max(W,H);
+      for(let k=0;k<22;k++){
+        const R=R0*(1-k/30)*(0.6+rnd()*0.5),a=(0.028+rnd()*0.03)*(l===0?1:.8);
+        const gr=g.createRadialGradient(x,y,0,x,y,R);gr.addColorStop(0,`rgba(${col[0]},${col[1]},${col[2]},${a})`);gr.addColorStop(1,"rgba(0,0,0,0)");
+        g.fillStyle=gr;g.beginPath();g.arc(x,y,R,0,Math.PI*2);g.fill();
+        x+=Math.cos(dir)*R0*.32;y+=Math.sin(dir)*R0*.32;dir+=(rnd()-.5)*.9;
+      }
+    }
+    nebula.push({c,w:LW,h:LH,sp:.012+l*.006,ph:rnd()*6.283,amp:.05+l*.02});
+  }
+}
+function drawSky(t){
+  if(bg)ctx.drawImage(bg,0,0,W,H);else{ctx.fillStyle="#05060f";ctx.fillRect(0,0,W,H)}
+  ctx.globalCompositeOperation="lighter";
+  for(const n of nebula){
+    const k=reduced?0:t*n.sp,ox=-W*.15+Math.sin(k+n.ph)*W*n.amp,oy=-H*.15+Math.cos(k*.8+n.ph)*H*n.amp;
+    ctx.globalAlpha=reduced?.9:.8+.2*Math.sin(k*1.7+n.ph);
+    ctx.drawImage(n.c,ox,oy,n.w,n.h);
+  }
+  ctx.globalAlpha=1;
+  for(const s of twinkles){const a=reduced?.5:.35+.35*Math.sin(t*s.sp+s.p);ctx.fillStyle=`rgba(235,240,255,${a})`;ctx.beginPath();ctx.arc(s.x,s.y,s.s,0,Math.PI*2);ctx.fill();}
+  ctx.globalCompositeOperation="source-over";
+}
+
+/* ---------- drawing ---------- */
+function shade(hex,k){const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;
+  const tr=k<0?8:255,tg=k<0?10:255,tb=k<0?30:255,a=Math.abs(k);
+  r=Math.round(r+(tr-r)*a);g=Math.round(g+(tg-g)*a);b=Math.round(b+(tb-b)*a);return `rgb(${r},${g},${b})`}
+function rgba(hex,a){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${a})`}
+
+function drawZones(t){
+  const st=S.star,s=VS,zx=sx(0),zy=sy(0);
+  const r0=st.warm[0]*s,r1=st.warm[1]*s,mid=(r0+r1)/2;
+  const gr=ctx.createRadialGradient(zx,zy,r0,zx,zy,r1);
+  gr.addColorStop(0,"rgba(127,224,195,0)");gr.addColorStop(.5,"rgba(127,224,195,0.075)");gr.addColorStop(1,"rgba(127,224,195,0)");
+  ctx.fillStyle=gr;ctx.beginPath();ctx.arc(zx,zy,r1,0,Math.PI*2);ctx.arc(zx,zy,r0,0,Math.PI*2,true);ctx.fill();
+  ctx.setLineDash([2,6]);ctx.lineWidth=1;
+  ctx.strokeStyle="rgba(127,224,195,0.22)";ctx.beginPath();ctx.arc(zx,zy,mid,0,Math.PI*2);ctx.stroke();
+  ctx.strokeStyle="rgba(159,216,255,0.25)";ctx.beginPath();ctx.arc(zx,zy,st.frost*s,0,Math.PI*2);ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font="500 10px Figtree, system-ui, sans-serif";ctx.textAlign="center";
+  ctx.fillStyle="rgba(127,224,195,0.55)";ctx.fillText("WARM ZONE",zx,zy-mid-4);
+  ctx.fillStyle="rgba(159,216,255,0.55)";ctx.fillText("FROST LINE",zx,zy-st.frost*s-5);
+}
+function drawStar(t){
+  const st=S.star,x=sx(0),y=sy(0),R=st.radius*VS,pulse=reduced?1:1+Math.sin(t*1.3)*.04;
+  ctx.globalCompositeOperation="lighter";
+  let g=ctx.createRadialGradient(x,y,0,x,y,R*9*pulse);g.addColorStop(0,rgba(st.color,.35));g.addColorStop(.3,rgba(st.color,.08));g.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,R*9*pulse,0,Math.PI*2);ctx.fill();
+  ctx.save();ctx.translate(x,y);ctx.rotate(t*.05);
+  for(let i=0;i<6;i++){ctx.rotate(Math.PI/3);const L=R*(3.2+Math.sin(t*.8+i)*.4);
+    const lg=ctx.createLinearGradient(0,0,L,0);lg.addColorStop(0,rgba(st.color,.22));lg.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.fillStyle=lg;ctx.beginPath();ctx.moveTo(0,-R*.18);ctx.lineTo(L,0);ctx.lineTo(0,R*.18);ctx.fill();}
+  ctx.restore();
+  g=ctx.createRadialGradient(x,y,0,x,y,R*1.6);g.addColorStop(0,st.core);g.addColorStop(.55,rgba(st.color,.95));g.addColorStop(1,rgba(st.color,0));
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,R*1.6,0,Math.PI*2);ctx.fill();
+  ctx.globalCompositeOperation="source-over";
+}
+function mixA(hex,k,a){const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;
+  r=Math.round(r+(255-r)*k);g=Math.round(g+(255-g)*k);b=Math.round(b+(255-b)*k);return `rgba(${r},${g},${b},${a})`}
+/* silk-ribbon trails: thin and faint at the tail, wider and whiter toward the world */
+function drawTrails(isGlow){
+  ctx.globalCompositeOperation="lighter";ctx.lineCap="round";
+  const step=isGlow?2:1;
+  for(const b of S.bodies){const tr=b.trail,col=b.color||TYPES[b.type].color;if(tr.length<3)continue;
+    for(let i=step;i<tr.length;i+=step){const a=i/tr.length,e=a*a;
+      ctx.strokeStyle=mixA(col,Math.max(0,(a-.75)*2),e*.6);ctx.lineWidth=.25+e*2.8;
+      ctx.beginPath();ctx.moveTo(sx(tr[i-step][0]),sy(tr[i-step][1]));ctx.lineTo(sx(tr[i][0]),sy(tr[i][1]));ctx.stroke();}}
+  ctx.globalCompositeOperation="source-over";
+}
+/* a whisper-faint line tracing each world's whole orbit (an ellipse with the star at one focus) */
+function drawOrbits(){
+  ctx.lineWidth=1;
+  for(const b of S.bodies){
+    const r=Math.hypot(b.x,b.y),v2=b.vx*b.vx+b.vy*b.vy,mu=S.GM,E=v2/2-mu/r;if(E>=0)continue;
+    const a=-mu/(2*E),rv=b.x*b.vx+b.y*b.vy,k=v2-mu/r,ex=(k*b.x-rv*b.vx)/mu,ey=(k*b.y-rv*b.vy)/mu,e=Math.hypot(ex,ey);
+    if(e>=.95||a>S.worldR*1.6)continue;
+    const bb=a*Math.sqrt(1-e*e);
+    ctx.strokeStyle=rgba(b.color||TYPES[b.type].color,b.id===FOLLOW.id?.28:.085);
+    ctx.beginPath();ctx.ellipse(sx(-a*ex),sy(-a*ey),a*VS,bb*VS,Math.atan2(ey,ex),0,Math.PI*2);ctx.stroke();
+  }
+}
+/* trails cover a fixed slice of each orbit (not a fixed time), so fast inner worlds don't draw a full ring */
+function pushTrail(b){
+  const tr=b.trail,ang=Math.atan2(b.y,b.x);let ua=ang;
+  if(tr.length){const last=tr[tr.length-1];let d=ang-Math.atan2(last[1],last[0]);
+    if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;ua=(last[2]||0)+d}
+  tr.push([b.x,b.y,ua]);
+  while(tr.length>2&&(Math.abs(ua-(tr[0][2]||0))>TUNE.trailArc||tr.length>TUNE.trailMax))tr.shift();
+}
+function spawnDust(b){
+  if(dust.length>520||Math.random()>(reduced?.08:.3))return;
+  dust.push({x:b.x+(Math.random()-.5)*b.r,y:b.y+(Math.random()-.5)*b.r,vx:(Math.random()-.5)*5-b.vx*.015,vy:(Math.random()-.5)*5-b.vy*.015,
+    life:2.5+Math.random()*2.5,max:5,c:b.color||TYPES[b.type].color,s:.4+Math.random()*.8});
+}
+function drawDust(){
+  ctx.globalCompositeOperation="lighter";
+  for(const d of dust){const a=Math.max(0,d.life/d.max);ctx.fillStyle=mixA(d.c,.4,a*.55);ctx.beginPath();ctx.arc(sx(d.x),sy(d.y),d.s,0,Math.PI*2);ctx.fill();}
+  ctx.globalCompositeOperation="source-over";
+}
+/* a thin, see-through ring tilted like Saturn's: the far half is drawn before the planet, the near half after */
+function drawRing(x,y,R,col,front){
+  ctx.save();ctx.translate(x,y);ctx.rotate(-.32);ctx.globalCompositeOperation="lighter";
+  for(const [rm,w,a] of [[1.55,.07,.16],[1.8,.13,.26],[2.08,.06,.14],[2.25,.035,.1]]){
+    ctx.strokeStyle=mixA(col,.45,a);ctx.lineWidth=Math.max(.5,R*w);
+    ctx.beginPath();ctx.ellipse(0,0,R*rm,R*rm*.27,0,front?0:Math.PI,front?Math.PI:Math.PI*2);ctx.stroke();}
+  ctx.restore();ctx.globalCompositeOperation="source-over";
+}
+const ATMO={rocky:"#a9dcff",ice:"#e8f6ff"};
+function drawBody(b,alpha,isGlow){
+  const col=b.color||TYPES[b.type].color,x=sx(b.x),y=sy(b.y),R=Math.max(2.5,b.r*VS*1.25);
+  ctx.globalAlpha=alpha==null?1:alpha;
+  /* how far we've zoomed in on this world: 0 = a glowing dot, 1 = a full painted planet */
+  const zoomK=b.seed!=null?sstep(9,15,R):0;
+  if(isGlow&&zoomK>0){
+    /* up close, the bloom layer only adds a faint halo, so the painted surface isn't washed out */
+    ctx.globalCompositeOperation="lighter";const gh=ctx.createRadialGradient(x,y,R*.9,x,y,R*1.5);
+    gh.addColorStop(0,rgba(col,.12));gh.addColorStop(1,"rgba(0,0,0,0)");ctx.fillStyle=gh;ctx.beginPath();ctx.arc(x,y,R*1.5,0,Math.PI*2);ctx.fill();
+    ctx.globalCompositeOperation="source-over";ctx.globalAlpha=1;return;
+  }
+  if(b.ring&&zoomK<1)drawRing(x,y,R,col,false);
+  if(b.id&&S&&!isGlow){const r=Math.hypot(b.x,b.y),inZone=(b.type==="rocky"&&r>=S.star.warm[0]&&r<=S.star.warm[1])||(b.type==="ice"&&r>=S.star.frost);
+    if(inZone){const zc=b.type==="rocky"?"#7fe0c3":"#9fe3ff",pu=reduced?.5:.5+.5*Math.sin(performance.now()/500+b.id);
+      ctx.strokeStyle=rgba(zc,.25+pu*.3);ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(x,y,R+5+pu*2,0,Math.PI*2);ctx.stroke();}}
+  ctx.globalCompositeOperation="lighter";
+  if(zoomK<1){const gR=R*4,ga=(.26+b.ping*.4)*(1-zoomK);
+    const gl=ctx.createRadialGradient(x,y,0,x,y,gR);gl.addColorStop(0,rgba(col,ga));gl.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.fillStyle=gl;ctx.beginPath();ctx.arc(x,y,gR,0,Math.PI*2);ctx.fill();}
+  ctx.globalCompositeOperation="source-over";
+  const d=Math.hypot(b.x,b.y)||1,nx=b.x/d,ny=b.y/d,hx=x-nx*R*.45,hy=y-ny*R*.45;
+  /* zoomed in: crossfade to the full painted surface, lit from the star */
+  const detail=isGlow?0:zoomK;
+  if(detail>=1){
+    const tt=performance.now()/1000,spin=(b.seed%997)/997;
+    drawCloseUp(ctx,b,x,y,R,spin+tt*.02,spin+tt*.03,dpr,[-nx*.8,-ny*.8]);
+    if(b.ping>0.02){ctx.strokeStyle=rgba(col,b.ping*.8);ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(x,y,R+(1-b.ping)*18,0,Math.PI*2);ctx.stroke();}
+    ctx.globalAlpha=1;return;
+  }
+  const sp=ctx.createRadialGradient(hx,hy,0,x,y,R*1.25);sp.addColorStop(0,"#ffffff");sp.addColorStop(.3,col);sp.addColorStop(1,shade(col,-.8));
+  ctx.fillStyle=sp;ctx.beginPath();ctx.arc(x,y,R,0,Math.PI*2);ctx.fill();
+  if(b.type==="gas"){ctx.save();ctx.beginPath();ctx.arc(x,y,R,0,Math.PI*2);ctx.clip();ctx.strokeStyle=rgba("#ffffff",.12);ctx.lineWidth=R*.18;
+    for(const o of[-.4,.05,.45]){ctx.beginPath();ctx.moveTo(x-R,y+o*R);ctx.quadraticCurveTo(x,y+o*R+R*.12,x+R,y+o*R);ctx.stroke();}ctx.restore();}
+  /* atmosphere: a thin luminous rim on the side facing the star */
+  const face=Math.atan2(-ny,-nx),acol=ATMO[b.type]||null;
+  ctx.globalCompositeOperation="lighter";ctx.lineCap="round";
+  ctx.strokeStyle=acol?rgba(acol,.55):mixA(col,.55,.5);ctx.lineWidth=Math.max(.8,R*.16);
+  ctx.beginPath();ctx.arc(x,y,R*1.02,face-1.45,face+1.45);ctx.stroke();
+  ctx.strokeStyle=acol?rgba(acol,.16):mixA(col,.5,.15);ctx.lineWidth=Math.max(1.2,R*.38);
+  ctx.beginPath();ctx.arc(x,y,R*1.18,face-1.25,face+1.25);ctx.stroke();
+  ctx.globalCompositeOperation="source-over";
+  if(b.ring)drawRing(x,y,R,col,true);
+  if(detail>0){const tt=performance.now()/1000,spin=(b.seed%997)/997,ga=ctx.globalAlpha;ctx.globalAlpha=ga*detail;
+    drawCloseUp(ctx,b,x,y,R,spin+tt*.02,spin+tt*.03,dpr,[-nx*.8,-ny*.8]);ctx.globalAlpha=ga;}
+  if(b.ping>0.02&&!isGlow){ctx.strokeStyle=rgba(col,b.ping*.8);ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(x,y,R+(1-b.ping)*18,0,Math.PI*2);ctx.stroke();}
+  ctx.globalAlpha=1;
+}
+function drawHarmony(t,list){
+  ctx.globalCompositeOperation="lighter";
+  for(const h of list){const p=.25+Math.sin(t*3)*.12;
+    ctx.strokeStyle=`rgba(255,217,160,${p})`;ctx.lineWidth=1;ctx.setLineDash([3,5]);
+    ctx.beginPath();ctx.moveTo(sx(h.a.x),sy(h.a.y));ctx.lineTo(sx(h.c.x),sy(h.c.y));ctx.stroke();ctx.setLineDash([]);
+    const mx=(sx(h.a.x)+sx(h.c.x))/2,my=(sy(h.a.y)+sy(h.c.y))/2;
+    ctx.fillStyle=`rgba(255,217,160,${p+.35})`;ctx.font="600 11px Figtree, system-ui, sans-serif";ctx.textAlign="center";ctx.fillText(h.lab,mx,my-4);}
+  ctx.globalCompositeOperation="source-over";
+}
+function updateFx(dt){
+  for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.life-=dt;if(p.life<=0){particles.splice(i,1);continue}
+    p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.985;p.vy*=.985;}
+  for(let i=waves.length-1;i>=0;i--){const w=waves[i];w.t+=dt;if(w.t>w.max)waves.splice(i,1)}
+  for(let i=dust.length-1;i>=0;i--){const d=dust[i];d.life-=dt;if(d.life<=0){dust.splice(i,1);continue}d.x+=d.vx*dt;d.y+=d.vy*dt;}
+}
+function drawFx(){
+  ctx.globalCompositeOperation="lighter";
+  for(const p of particles){const a=p.life/p.max;
+    ctx.fillStyle=rgba(p.c,a);ctx.beginPath();ctx.arc(sx(p.x),sy(p.y),p.s*(.5+a),0,Math.PI*2);ctx.fill();}
+  for(const w of waves){const k=w.t/w.max;
+    ctx.strokeStyle=rgba(w.c,(1-k)*.7);ctx.lineWidth=2*(1-k)+.5;ctx.beginPath();ctx.arc(sx(w.x),sy(w.y),k*w.R,0,Math.PI*2);ctx.stroke();
+    if(k<.25){const g=ctx.createRadialGradient(sx(w.x),sy(w.y),0,sx(w.x),sy(w.y),40*(1-k));g.addColorStop(0,`rgba(255,255,255,${(.25-k)*3})`);g.addColorStop(1,"rgba(0,0,0,0)");
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(sx(w.x),sy(w.y),40,0,Math.PI*2);ctx.fill();}}
+  ctx.globalCompositeOperation="source-over";
+}
+function addFloat(x,y,text,color){if(CINE.active)return;recEvent("float",[x,y,text,color]);floaters.push({x,y,text,color,t:0,max:2})}
+function drawFloaters(dt){
+  ctx.textAlign="center";ctx.font="600 14px Figtree, system-ui, sans-serif";
+  for(let i=floaters.length-1;i>=0;i--){const f=floaters[i];f.t+=dt;if(f.t>f.max){floaters.splice(i,1);continue}
+    const k=f.t/f.max,a=k<.15?k/.15:1-(k-.15)/.85;
+    ctx.fillStyle=rgba(f.color,Math.max(0,a));ctx.fillText(f.text,sx(f.x),sy(f.y)-16-k*28);}
+}
+function burst(x,y,c1,c2,n){
+  recEvent("burst",[x,y,c1,c2,n]);
+  n=reduced?Math.floor(n/3):n;
+  for(let i=0;i<n;i++){const a=Math.random()*6.283,v=20+Math.random()*90;
+    particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1+Math.random()*1.8,max:2.8,s:.8+Math.random()*1.8,c:Math.random()<.5?c1:c2});}
+  waves.push({x,y,t:0,max:1.4,R:120,c:c1});
+}
+
+/* ---------- planet painter (close-up surfaces) ---------- */
+/* seamless value noise: wraps left-to-right so a surface can turn forever */
+function makeNoise(seed){
+  const GX=8,GY=96,rnd=mulberry(seed),g=new Float32Array(GX*GY);for(let i=0;i<g.length;i++)g[i]=rnd();
+  const s=t=>t*t*(3-2*t);
+  const n=(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=s(x-xi),yf=s(y-yi);
+    const x0=((xi%GX)+GX)%GX,x1=(x0+1)%GX,y0=Math.max(0,Math.min(GY-1,yi)),y1=Math.min(GY-1,y0+1);
+    const a=g[y0*GX+x0],b=g[y0*GX+x1],c=g[y1*GX+x0],d=g[y1*GX+x1];return a+(b-a)*xf+(c-a)*yf+(a-b-c+d)*xf*yf};
+  n.fbm=(x,y,o)=>{let v=0,amp=.5,f=1,tot=0;for(let i=0;i<o;i++){v+=amp*n(x*f,y*f);tot+=amp;amp*=.5;f*=2}return v/tot};
+  return n;
+}
+const hexRGB=h=>{const n=parseInt(h.slice(1),16);return [n>>16,n>>8&255,n&255]};
+const mixC=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const sstep=(e0,e1,x)=>{const t=Math.max(0,Math.min(1,(x-e0)/(e1-e0)));return t*t*(3-2*t)};
+const TEX_W=256,TEX_H=128,texCache=new Map();
+/* paints a world's surface (and, for some, a cloud layer) into small textures, once per world */
+function planetTextures(o){
+  const key=o.seed+"|"+o.vname+"|"+o.color+"|"+(o.type==="rocky"?(o.stage||0):0);if(texCache.has(key))return texCache.get(key);
+  const N=makeNoise(o.seed),N2=makeNoise(o.seed^0x5bd1e995),base=hexRGB(o.color);
+  const surf=document.createElement("canvas");surf.width=TEX_W;surf.height=TEX_H;
+  const sg=surf.getContext("2d"),img=sg.createImageData(TEX_W,TEX_H),D=img.data;
+  let clouds=null,cimg=null,CD=null;
+  if(o.vname==="Terra"||o.vname==="Dune"||o.type==="gas"&&o.vname==="Rose"){clouds=document.createElement("canvas");clouds.width=TEX_W;clouds.height=TEX_H;cimg=clouds.getContext("2d").createImageData(TEX_W,TEX_H);CD=cimg.data}
+  const rr=mulberry(o.seed^0x9e3779b9),stormU=rr()*8,stormV=4+rr()*4;
+  const white=[255,255,255],night=[12,14,34];
+  /* giants: each gets its own band rhythm, an accent hue, a cream tone and a few small storms */
+  const ringed=o.vname==="Ringed",bandF=ringed?3.2+rr()*1.6:4+rr()*3.5,gTurb=.25+rr()*.25;
+  const [gh,gs,gl]=hexToHsl(o.color),accent=hexRGB(hslToHex(gh+(rr()<.5?-1:1)*(ringed?6:8+rr()*14),Math.min(1,gs*.85),Math.max(.36,gl-.1)));
+  const cream=mixC(base,[250,240,225],.55),gLight=mixC(base,white,ringed?.32:.42),gDark=mixC(base,[24,16,44],ringed?.32:.48);
+  const storms=[];for(let k=0,m=2+Math.floor(rr()*3);k<m;k++)storms.push({u:rr()*8,v:1+rr()*6,a:.18+rr()*.28,b:.08+rr()*.1,lightSpot:rr()<.6});
+  const mixK=(a,b,t)=>mixC(a,b,Math.max(0,Math.min(1,t)));
+  /* rocky and ice worlds: each gets its own proportions and a soft, glowing tint */
+  const pick=arr=>arr[Math.floor(rr()*arr.length)];
+  const craters=o.type==="moon"?[...Array(18)].map(()=>({u:rr()*8,v:.6+rr()*6.8,r:.12+rr()*.38})):[];
+  const seaLevel=.44+rr()*.14,seaTint=hexRGB(hslToHex(190+rr()*55,.5,.34)),capSize=.7+rr()*.18,cloudTh=.5+rr()*.12;
+  const landA=mixC(base,[60+rr()*40,100+rr()*30,70],.35),landB=mixC(base,[205,195,150],.3+rr()*.2);
+  const lava=pick([[255,170,90],[255,214,128],[255,128,150],[255,150,200]]),crackTh=.84+rr()*.08,basalt=mixC(night,base,.32+rr()*.2);
+  const duneF=5+rr()*5,sand2=hexRGB(hslToHex(gh+(rr()-.5)*40,gs,Math.min(.85,gl+.04)));
+  const glowTints=[[150,240,220],[200,170,255],[160,210,255],[255,200,230],[190,255,200]];
+  const tintA=pick(glowTints),tintB=pick(glowTints),crackF=rr()<.5?2:3,iceTh=.87+rr()*.06,iceCap=.68+rr()*.2;
+  for(let y=0;y<TEX_H;y++){const lat=y/TEX_H*2-1,v=y/TEX_H*8;
+    for(let x=0;x<TEX_W;x++){const u=x/TEX_W*8;let c;
+      const n=N.fbm(u,v,5);
+      if(o.type==="moon"){
+        c=mixC(mixC(base,night,.35),mixC(base,white,.22),n);
+        for(const cr of craters){let du=Math.abs(u-cr.u);du=Math.min(du,8-du);const d=Math.hypot(du,(v-cr.v)*1.1)/cr.r;
+          if(d<1.25){c=d<.85?mixK(c,mixC(base,night,.45),(1-d/.85)*.55):mixK(c,mixC(base,white,.35),(1.25-d)*1.2)}}
+      }else if(o.type==="rocky"){
+        if(o.vname==="Ember"){
+          /* dark basalt laced with glowing lava cracks and a few hot spots */
+          const r=1-Math.abs(2*N2.fbm(u*2,v*1.5,4)-1);
+          c=mixC(basalt,mixC(base,basalt,.3),n);
+          if(r>crackTh)c=mixK(c,lava,sstep(crackTh,crackTh+.1,r));
+          const hot=N2(u*8,v*8);if(hot>.9)c=mixK(c,mixC(lava,white,.3),(hot-.9)*8);
+        }else if(o.vname==="Dune"){
+          /* drifting sand ridges in two shades */
+          const b=Math.sin((lat*duneF+N.fbm(u,v*.7,3)*2.6)*Math.PI);
+          c=mixC(mixC(base,night,.32),mixC(base,white,.28),.5+.5*b);
+          c=mixK(c,sand2,sstep(.4,.7,N2.fbm(u*2,v*1.4,4))*.6);
+          c=mixC(c,base,n*.35);
+        }else{
+          /* oceans with luminous shallows, two-tone land, and polar caps */
+          if(n>seaLevel){c=mixK(landA,landB,sstep(seaLevel,seaLevel+.28,n)*.85);c=mixK(c,mixC(c,white,.2),(N2.fbm(u*3,v*3,3)-.5)*1.2)}
+          else{c=mixK(mixC(seaTint,night,.5),seaTint,sstep(.22,seaLevel,n));
+            c=mixK(c,mixC(seaTint,[170,240,235],.6),sstep(seaLevel-.05,seaLevel,n)*.8);}
+          if(Math.abs(lat)>capSize-n*.12)c=mixK(c,[236,244,252],.85);
+        }
+        if(o.stage>=2){const veg=sstep(.56-.06*o.stage,.68,N2.fbm(u*1.6+3.1,v*1.6,4)),land=o.vname!=="Terra"||n>seaLevel+.02;
+          if(land&&c[0]+c[1]+c[2]<600){const gc=mixC([38,92,62],[112,150,84],N.fbm(u*3+9,v*3,3));c=mixK(c,gc,veg*(.18+.2*(o.stage-2)))}}
+      }else if(o.type==="ice"){
+        const r=1-Math.abs(2*N2.fbm(u*crackF,v*crackF,4)-1),tp=N2.fbm(u+2,v*1.2,4);
+        if(o.vname==="Deep ice"){
+          /* deep blue ice with softly glowing veins */
+          c=mixC(mixC(base,night,.38),mixC(base,white,.15),n);
+          c=mixK(c,mixC(base,white,.3),sstep(.55,.8,tp)*.4);
+          if(r>iceTh+.02)c=mixK(c,mixC(tintA,white,.55),sstep(iceTh+.02,iceTh+.12,r)*.55);
+        }else if(o.vname==="Frost"){
+          /* pearly snow with soft blue shadows and a faint iridescent sheen */
+          c=mixC(mixC(base,[150,175,220],.25),mixC(base,white,.65),n);
+          c=mixK(c,[150,175,228],sstep(.45,.72,N.fbm(u*2,v*2.5,4))*.45);
+          c=mixK(c,mixC(tintA,white,.2),sstep(.52,.76,tp)*.6);
+          c=mixK(c,mixC(tintB,white,.25),sstep(.58,.8,N.fbm(u*2+1,v*1.6,3))*.45);
+          if(N2(u*16,v*16)>.86)c=mixC(c,white,.7);
+          if(r>iceTh+.03)c=mixK(c,mixC(base,[120,150,210],.4),.35);
+        }else{
+          /* crackled glacier with aurora-tinted hollows */
+          c=mixC(base,mixC(base,white,.55),n);
+          c=mixK(c,mixC(tintA,base,.15),sstep(.5,.75,tp)*.7);
+          if(r>iceTh)c=mixK(c,mixC(base,[90,140,220],.5),sstep(iceTh,iceTh+.08,r)*.8);
+        }
+        if(Math.abs(lat)>iceCap-n*.1)c=mixK(c,[240,248,255],.7);
+      }else{
+        /* irregular bands: the band pattern is noise along latitude, pushed around by swirling turbulence */
+        const turb=(N.fbm(u,v*1.1,5)-.5)*2.4+(N2.fbm(u*3,v*2.2,3)-.5)*.7;
+        const yb=(lat+1)*bandF+turb*gTurb+.3;
+        const bv=Math.max(0,Math.min(1,(N.fbm(1.7,yb,3)-.5)*2.6+.5));
+        c=bv<.35?mixK(gDark,base,bv/.35):bv<.62?mixK(base,gLight,(bv-.35)/.27):mixK(gLight,bv>.8?mixC(accent,gLight,.3):cream,(bv-.62)/.38);
+        /* long thin streaks along each band, plus a little mottling */
+        const streak=N2.fbm(u*2,v*7+turb*.8,3);
+        c=mixK(c,streak>.5?mixC(c,white,.3):mixC(c,gDark,.35),Math.abs(streak-.5)*1.6);
+        c=mixK(c,mixC(c,white,.18),(N2.fbm(u*4,v*3,3)-.5)*1.2);
+        for(const st of storms){let du=Math.abs(u-st.u);du=Math.min(du,8-du);const d=Math.hypot(du/st.a,(v-st.v)/st.b);
+          if(d<1.2){const k=1-sstep(.1,1.2,d);c=mixK(c,st.lightSpot?cream:gDark,k*.75)}}
+        if(o.vname==="Rose"){let du=Math.abs(u-stormU);du=Math.min(du,8-du);const d=Math.hypot(du/1.1,(v-stormV)/.55);
+          if(d<1.15){const core=1-sstep(.15,.85,d),rim=Math.exp(-Math.pow((d-.9)/.12,2));
+            c=mixK(c,mixC(base,[120,30,60],.5),core*.85);c=mixK(c,cream,rim*.45)}}
+      }
+      const i=(y*TEX_W+x)*4;D[i]=c[0];D[i+1]=c[1];D[i+2]=c[2];D[i+3]=255;
+      if(CD){const cn=N2.fbm(u+4+N.fbm(u,v*2,3)*.9,v*1.3,5),a=sstep(cloudTh,cloudTh+.22,cn)*(o.type==="gas"?.0:.85);CD[i]=CD[i+1]=CD[i+2]=255;CD[i+3]=a*255;}
+    }}
+  sg.putImageData(img,0,0);if(clouds)clouds.getContext("2d").putImageData(cimg,0,0);
+  const out={surf,sd:D,cd:o.type==="gas"?null:CD};texCache.set(key,out);return out;
+}
+/* globe mapping: for every pixel of the disc, which latitude and longitude of the texture it shows (cached per size) */
+const lutCache=new Map();
+function sphereLut(Rp){
+  if(lutCache.has(Rp))return lutCache.get(Rp);
+  const S2=Rp*2,ty=new Float32Array(S2*S2),lon=new Float32Array(S2*S2),al=new Uint8Array(S2*S2);
+  for(let py=0;py<S2;py++)for(let px=0;px<S2;px++){
+    const xn=(px+.5-Rp)/Rp,yn=(py+.5-Rp)/Rp,d=Math.hypot(xn,yn),i=py*S2+px;
+    if(d>1+1/Rp){al[i]=0;continue}
+    const lat=Math.asin(Math.max(-1,Math.min(1,yn))),cl=Math.cos(lat);
+    lon[i]=(cl>1e-6?Math.asin(Math.max(-1,Math.min(1,xn/cl))):0)/(2*Math.PI);
+    ty[i]=(lat/Math.PI+.5)*(TEX_H-1);
+    al[i]=Math.round(Math.max(0,Math.min(1,(1-d)*Rp+.5))*255);
+  }
+  const out={S2,ty,lon,al};lutCache.set(Rp,out);return out;
+}
+/* paints the turning surface (plus drifting clouds) into a disc, pixel by pixel */
+const sphereCv=document.createElement("canvas"),sphereCx=sphereCv.getContext("2d");
+function renderSphere(tex,Rp,rot,crot){
+  const L=sphereLut(Rp),S2=L.S2;
+  if(sphereCv.width!==S2){sphereCv.width=S2;sphereCv.height=S2}
+  const img=sphereCx.createImageData(S2,S2),O=img.data,sd=tex.sd,cd=tex.cd;
+  /* smooth (bilinear) sampling so surfaces look soft rather than pixelated */
+  const samp=(D,uu,yy,o)=>{let x=uu*TEX_W-.5;x-=Math.floor(x/TEX_W)*TEX_W;const x0=x|0,x1=(x0+1)%TEX_W,fx=x-x0;
+    const y0=yy|0,y1=Math.min(TEX_H-1,y0+1),fy=yy-y0,a=(y0*TEX_W+x0)*4+o,b=(y0*TEX_W+x1)*4+o,c=(y1*TEX_W+x0)*4+o,d=(y1*TEX_W+x1)*4+o;
+    return (D[a]*(1-fx)+D[b]*fx)*(1-fy)+(D[c]*(1-fx)+D[d]*fx)*fy};
+  for(let i=0;i<S2*S2;i++){const a=L.al[i];if(!a)continue;
+    const yy=L.ty[i];let u=L.lon[i]+rot;u-=Math.floor(u);
+    let r=samp(sd,u,yy,0),g=samp(sd,u,yy,1),b=samp(sd,u,yy,2);
+    if(cd){let cu=L.lon[i]+crot;cu-=Math.floor(cu);const ca=samp(cd,cu,yy,3)/255*.9;
+      r+=(255-r)*ca;g+=(255-g)*ca;b+=(255-b)*ca;}
+    const o=i*4;O[o]=r;O[o+1]=g;O[o+2]=b;O[o+3]=a;}
+  sphereCx.putImageData(img,0,0);return sphereCv;
+}
+function portraitRing(g,cx,cy,R,col,front,seed){
+  const rnd=mulberry(seed^0x1234),c=hexRGB(col);g.save();g.translate(cx,cy);g.rotate(-.3);g.globalCompositeOperation="lighter";
+  const bands=46;
+  for(let i=0;i<bands;i++){const rr=1.45+.85*i/bands,a=(.04+rnd()*.16)*(i>bands*.62&&i<bands*.68?.15:1);
+    g.strokeStyle=`rgba(${Math.round(c[0]+(255-c[0])*.4)},${Math.round(c[1]+(255-c[1])*.4)},${Math.round(c[2]+(255-c[2])*.4)},${a})`;g.lineWidth=R*.85/bands*1.3;
+    g.beginPath();g.ellipse(0,0,R*rr,R*rr*.26,0,front?0:Math.PI,front?Math.PI:Math.PI*2);g.stroke();}
+  g.restore();g.globalCompositeOperation="source-over";
+}
+/* one full close-up: glow, ring, surface, clouds, light and shadow, atmosphere */
+function drawCloseUp(g,o,cx,cy,R,rot,crot,ps,light){
+  const col=o.color,tex=planetTextures(o),L=light||[-.62,-.5];ps=ps||1;
+  g.globalCompositeOperation="lighter";
+  const gl=g.createRadialGradient(cx,cy,R*.6,cx,cy,R*2.1);gl.addColorStop(0,rgba(col,.32));gl.addColorStop(1,"rgba(0,0,0,0)");
+  g.fillStyle=gl;g.beginPath();g.arc(cx,cy,R*2.1,0,Math.PI*2);g.fill();g.globalCompositeOperation="source-over";
+  if(o.ring)portraitRing(g,cx,cy,R,col,false,o.seed);
+  g.drawImage(renderSphere(tex,Math.max(8,Math.round(R*ps)),rot,crot),cx-R,cy-R,R*2,R*2);
+  g.save();g.beginPath();g.arc(cx,cy,R,0,Math.PI*2);g.clip();
+  /* night side and soft limb */
+  const sh=g.createRadialGradient(cx+L[0]*R*.55,cy+L[1]*R*.55,R*.15,cx+L[0]*R*.3,cy+L[1]*R*.3,R*1.55);
+  sh.addColorStop(0,"rgba(4,5,16,0)");sh.addColorStop(.55,"rgba(4,5,16,.28)");sh.addColorStop(1,"rgba(4,5,16,.93)");
+  g.fillStyle=sh;g.fillRect(cx-R,cy-R,R*2,R*2);
+  g.globalCompositeOperation="lighter";
+  const sp=g.createRadialGradient(cx+L[0]*R*.45,cy+L[1]*R*.45,0,cx+L[0]*R*.45,cy+L[1]*R*.45,R*.55);
+  sp.addColorStop(0,`rgba(255,255,255,${o.type==="gas"?.08:.16})`);sp.addColorStop(1,"rgba(255,255,255,0)");
+  g.fillStyle=sp;g.fillRect(cx-R,cy-R,R*2,R*2);
+  if(o.type==="rocky"&&o.stage>=2){const rr=mulberry((o.seed|0)^0x11fe),ll=Math.hypot(L[0],L[1])||1,lx=L[0]/ll,ly=L[1]/ll,n=o.stage>=3?40:20;
+    for(let i=0;i<n;i++){const lon=rr()*6.283,lat=Math.asin(rr()*1.5-.75),sz=rr(),ang=lon+rot*6.283,cz=Math.cos(lat)*Math.cos(ang);if(cz<=.08)continue;
+      const px=Math.cos(lat)*Math.sin(ang),py=-Math.sin(lat),dd=px*lx+py*ly;if(dd>-.15)continue;
+      const x=cx+px*R,y=cy+py*R,s=R*(.018+.02*sz),a=Math.min(1,(-.15-dd)*3)*(o.stage>=3?.8:.5)*Math.min(1,cz*3);
+      const sg=g.createRadialGradient(x,y,0,x,y,s*3);sg.addColorStop(0,`rgba(214,255,190,${a})`);sg.addColorStop(1,"rgba(214,255,190,0)");g.fillStyle=sg;g.beginPath();g.arc(x,y,s*3,0,Math.PI*2);g.fill()}}
+  g.restore();
+  /* atmosphere: a soft haze hugging the whole edge, brightest on the lit side (moons have none) */
+  const acol=ATMO[o.type]||null,ac=acol||col;
+  if(o.type!=="moon"){
+  g.globalCompositeOperation="lighter";
+  const hz=g.createRadialGradient(cx,cy,R*.92,cx,cy,R*1.16);
+  hz.addColorStop(0,rgba(ac,0));hz.addColorStop(.35,rgba(ac,.22));hz.addColorStop(1,rgba(ac,0));
+  g.fillStyle=hz;g.beginPath();g.arc(cx,cy,R*1.16,0,Math.PI*2);g.fill();
+  const lit=g.createRadialGradient(cx+L[0]*R*.9,cy+L[1]*R*.9,0,cx+L[0]*R*.9,cy+L[1]*R*.9,R*1.1);
+  lit.addColorStop(0,rgba(ac,.35));lit.addColorStop(1,rgba(ac,0));
+  g.save();g.beginPath();g.arc(cx,cy,R*1.12,0,Math.PI*2);g.arc(cx,cy,R*.96,0,Math.PI*2,true);g.clip("evenodd");
+  g.fillStyle=lit;g.fillRect(cx-R*1.2,cy-R*1.2,R*2.4,R*2.4);g.restore();
+  g.globalCompositeOperation="source-over";
+  }
+  if(o.type==="rocky"&&o.stage>=1){g.globalCompositeOperation="lighter";const k=.1+.07*o.stage,pulse=.7+.3*Math.sin(performance.now()/900+(o.seed%100));
+    for(const pole of [-1,1]){const ay=cy+pole*R*.88,ag=g.createRadialGradient(cx,ay,0,cx,ay,R*.5);ag.addColorStop(0,`rgba(150,255,190,${k*pulse})`);ag.addColorStop(1,"rgba(150,255,190,0)");
+      g.fillStyle=ag;g.beginPath();g.ellipse(cx,ay,R*.5,R*.17,0,0,Math.PI*2);g.fill()}
+    g.globalCompositeOperation="source-over"}
+  if(o.ring)portraitRing(g,cx,cy,R,col,true,o.seed);
+}
+
+/* ---------- portrait: a close-up of the chosen card's world ---------- */
+const PCV=$("portraitCv"),PCX=PCV.getContext("2d");
+const portrait={card:null,visible:false,timer:0,rot:0,crot:0,ps:1};
+let armed=false;   // true right after the player picks a card: taps then always place
+function sizePortrait(){const d=Math.min(window.devicePixelRatio||1,2);PCV.width=220*d;PCV.height=170*d;PCX.setTransform(d,0,0,d,0,0);portrait.ps=d}
+function showPortrait(card){
+  const v=V(card),T=TYPES[card.type];
+  portrait.card={type:card.type,vname:v.name,color:cardColor(card),ring:!!v.ring,seed:card.seed,moons:card.moons||[]};
+  planetTextures(portrait.card);
+  $("pKicker").textContent=T.label;$("pName").textContent=card.name;
+  const mn=(card.moons||[]).length;
+  $("pLine").textContent=cardName(card)+(v.trait==="Balanced"?"":". "+v.trait+".");
+  $("pScore").textContent=(card.type==="gas"?"+20 if it survives":T.desc)+(mn?(mn>1?" · 2 moons, +5 each":" · 1 moon, +5"):"");
+  portrait.visible=true;portrait.timer=7;
+  const el=$("portrait");el.classList.remove("hide");el.setAttribute("aria-hidden","false");
+}
+function hidePortrait(){if(!portrait.visible)return;portrait.visible=false;const el=$("portrait");el.classList.add("hide");el.setAttribute("aria-hidden","true")}
+function drawPortrait(dt){
+  if(!portrait.visible||!portrait.card)return;
+  portrait.timer-=dt;if(portrait.timer<=0){hidePortrait();return}
+  if(!reduced){portrait.rot+=dt*.02;portrait.crot+=dt*.03}
+  const o=portrait.card,R=o.ring?40:58;
+  PCX.clearRect(0,0,220,170);
+  const ms=(o.moons||[]).map((m,i)=>{const a=m.ph+portrait.rot*14*(1-i*.3),rr=R*(1.55+i*.28);
+    return {m,a,x:110+Math.cos(a)*rr,y:82+Math.sin(a)*rr*.3,R:Math.max(5,m.s*R*.95)}});
+  for(const q of ms)if(Math.sin(q.a)<0)drawCloseUp(PCX,moonObj(q.m),q.x,q.y,q.R,q.m.ph,0,portrait.ps);
+  drawCloseUp(PCX,o,110,82,R,portrait.rot,portrait.crot,portrait.ps);
+  for(const q of ms)if(Math.sin(q.a)>=0)drawCloseUp(PCX,moonObj(q.m),q.x,q.y,q.R,q.m.ph,0,portrait.ps);
+}
+
+/* ---------- aiming ---------- */
+/* every world orbits counterclockwise on screen (y points down, so the tangent is (y,-x)) */
+function idealVel(px,py){
+  const r=Math.hypot(px,py)||1,v=Math.sqrt(S.GM/r);
+  return [py/r*v,-px/r*v];
+}
+function forceCCW(px,py,vx,vy){
+  const r=Math.hypot(px,py)||1,ux=px/r,uy=py/r,tx=py/r,ty=-px/r;
+  const vr=vx*ux+vy*uy,vt=Math.abs(vx*tx+vy*ty);
+  return [vr*ux+vt*tx,vr*uy+vt*ty];
+}
+function buildPreview(){
+  if(!aim)return;
+  const card=S.hand[selected],T=TYPES[card.type],v=V(card);
+  const clone={star:S.star,GM:S.GM,worldR:S.worldR,bodies:S.bodies.map(b=>({...b,trail:[]}))};
+  const nb={id:-1,type:card.type,m:T.m*v.mm,r:T.r*v.rm,x:aim.x,y:aim.y,vx:aim.vx,vy:aim.vy,ax:0,ay:0,merges:0,t:0,tw:0,tf:0,trail:[]};
+  clone.bodies.push(nb);computeAcc(clone);
+  const pts=[[nb.x,nb.y]];let end=null,tracked=nb;const dt=1/90;
+  for(let k=0;k<TUNE.previewSim/dt;k++){step(clone,dt);const ev=resolve(clone,false);
+    for(const e of ev){if(e.k==="merge"&&(e.a===tracked||e.c===tracked)){end={k:"merge",x:e.n.x,y:e.n.y};tracked=e.n}
+      if((e.k==="eject"||e.k==="swallow")&&e.b===tracked)end={k:e.k,x:e.b.x,y:e.b.y};}
+    if(end&&end.k!=="merge")break;
+    if(k%2===0)pts.push([tracked.x,tracked.y]);if(end)break;}
+  aim.preview=pts;aim.end=end;
+}
+function drawAim(t){
+  if(!aim)return;
+  const card=S.hand[selected],T=TYPES[card.type],v=V(card),col=cardColor(card);
+  const ghost=p=>({type:card.type,color:cardColor(card),ring:v.ring,x:aim.x,y:aim.y,r:T.r*v.rm,ping:p});
+  if(aim.cancel){drawBody(ghost(0),.3);return}
+  if(aim.preview){const P=aim.preview;
+    for(let i=0;i<P.length;i+=2){const a=1-i/P.length;ctx.fillStyle=rgba(col,.15+a*.6);ctx.beginPath();ctx.arc(sx(P[i][0]),sy(P[i][1]),1.4,0,Math.PI*2);ctx.fill();}
+    if(aim.end){const ex=sx(aim.end.x),ey=sy(aim.end.y);
+      const c=aim.end.k==="merge"?"#ffd9a0":aim.end.k==="swallow"?"#ff9a5c":"#ff9db4";
+      ctx.strokeStyle=c;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(ex,ey,8,0,Math.PI*2);ctx.stroke();
+      ctx.fillStyle=c;ctx.font="600 11px Figtree, system-ui, sans-serif";ctx.textAlign="center";
+      ctx.fillText(aim.end.k==="merge"?"merge":aim.end.k==="swallow"?"falls into star":"escapes",ex,ey-13);}}
+  const px=sx(aim.x),py=sy(aim.y);
+  if(aim.ideal){const ix=px+aim.ideal[0]/TUNE.dragK,iy=py+aim.ideal[1]/TUNE.dragK;
+    ctx.strokeStyle=aim.snapped?"rgba(255,217,160,.95)":"rgba(255,217,160,.4)";ctx.lineWidth=1.2;ctx.setLineDash([2,3]);
+    ctx.beginPath();ctx.arc(ix,iy,TUNE.snapPx*.75,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+    if(!aim.dragged){ctx.fillStyle="rgba(255,217,160,.6)";ctx.font="500 10px Figtree, system-ui, sans-serif";ctx.textAlign="center";ctx.fillText("circle",ix,iy-15);}}
+  if(aim.dragged){const ex=px+aim.vx/TUNE.dragK,ey=py+aim.vy/TUNE.dragK;
+    ctx.strokeStyle=rgba(col,.85);ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(ex,ey);ctx.stroke();
+    const an=Math.atan2(ey-py,ex-px);ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex-8*Math.cos(an-.45),ey-8*Math.sin(an-.45));
+    ctx.moveTo(ex,ey);ctx.lineTo(ex-8*Math.cos(an+.45),ey-8*Math.sin(an+.45));ctx.stroke();}
+  drawBody(ghost(.3+Math.sin(t*4)*.2),.9);
+}
+function canAim(){return S&&S.mode==="flow"&&S.turn<S.count&&!CINE.active&&FOLLOW.id==null}
+function rel(e){const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
+canvas.addEventListener("pointerdown",e=>{
+  if(REPLAY.active){replayDown(e);return}
+  if(CINE.active){CINE.phase="out";return}
+  if(!S)return;const [px,py]=rel(e);
+  /* right after choosing a card, taps always place; otherwise tapping a world follows it */
+  const placing=S.mode==="flow"&&S.turn<S.count&&armed;
+  const hit=placing?null:hitWorld(px,py);if(hit){startFollow(hit);return}
+  if(FOLLOW.id!=null){stopFollow();return}
+  if(!canAim())return;
+  const x=wx(px),y=wy(py);if(Math.hypot(x,y)<S.star.radius*2.2){toast("Too close to the star.");return}
+  canvas.setPointerCapture(e.pointerId);hidePortrait();
+  aim={x,y,vx:0,vy:0,sx:px,sy:py,dragged:false,snapped:false,pid:e.pointerId,frame:0};
+  aim.ideal=idealVel(x,y);buildPreview();
+});
+/* dragging to a screen edge or onto the card dock cancels the launch */
+function inCancelZone(px,py){
+  const edge=22,dockTop=$("dock").getBoundingClientRect().top-canvas.getBoundingClientRect().top;
+  return px<edge||px>W-edge||py<edge||py>H-edge||py>dockTop;
+}
+function setCancel(on){
+  if(!aim||aim.cancel===on)return;aim.cancel=on;
+  $("dock").classList.toggle("cancel",on);
+  $("hint").textContent=on?"Release here to cancel, then touch a new spot.":"";
+  if(!on)syncUI();
+}
+canvas.addEventListener("pointermove",e=>{
+  if(!aim||e.pointerId!==aim.pid)return;const [px,py]=rel(e);
+  setCancel(inCancelZone(px,py));if(aim.cancel)return;
+  let dx=px-aim.sx,dy=py-aim.sy;
+  if(Math.hypot(dx,dy)>6)aim.dragged=true;
+  aim.ideal=idealVel(aim.x,aim.y);
+  const ix=aim.ideal[0]/TUNE.dragK,iy=aim.ideal[1]/TUNE.dragK;
+  aim.snapped=Math.hypot(dx-ix,dy-iy)<TUNE.snapPx;
+  if(aim.snapped){aim.vx=aim.ideal[0];aim.vy=aim.ideal[1]}
+  else{const v=forceCCW(aim.x,aim.y,dx*TUNE.dragK,dy*TUNE.dragK);aim.vx=v[0];aim.vy=v[1]}
+  const vmax=Math.sqrt(S.GM/S.star.warm[0])*2.2,v=Math.hypot(aim.vx,aim.vy);if(v>vmax){aim.vx*=vmax/v;aim.vy*=vmax/v}
+  buildPreview();
+});
+function endAim(e,cancel){
+  if(!aim||e.pointerId!==aim.pid)return;
+  const a=aim;aim=null;
+  if(a.cancel){$("dock").classList.remove("cancel");syncUI();toast("Cancelled. Touch a new spot.");return}
+  if(cancel)return;
+  if(!a.dragged){toast("Drag to give it speed. Drag to the edge or the cards to cancel.");return}
+  launch(a);
+}
+canvas.addEventListener("pointerup",e=>{if(REPLAY.active){replayUp(e);return}endAim(e,false)});
+canvas.addEventListener("pointermove",e=>{if(REPLAY.active)replayMove(e)});
+canvas.addEventListener("pointercancel",e=>endAim(e,true));
+
+function snapshot(){return JSON.stringify({bodies:S.bodies,hand:S.hand,turn:S.turn,simTime:S.simTime,years:S.years,lost:S.lost,placed:S.placed,announced:[...announced]})}
+function launch(a){
+  hist.push(snapshot());REC.marks.push(REC.t);buzz("medium",true);
+  const card=S.hand[selected],t=card.type,T=TYPES[t],v=V(card),id=idSeq++;
+  hidePortrait();armed=false;
+  S.bodies.push({id,type:t,name:card.name||rname(),seed:card.seed,moons:(card.moons||[]).map(m=>({...m})),vname:v.name,label:cardName(card),color:cardColor(card),ring:!!v.ring,m:T.m*v.mm,r:T.r*v.rm,x:a.x,y:a.y,vx:a.vx,vy:a.vy,ax:0,ay:0,
+    merges:0,origins:[id],t:0,tw:0,tf:0,trail:[],prevY:a.y,ping:1});
+  S.placed.push({id,type:t,color:cardColor(card),lost:false});
+  addFloat(a.x,a.y,"+10","#eceffe");
+  computeAcc(S);
+  refill(selected);
+  S.turn++;setPaused(false);
+  if(S.turn>=S.count){S.nightIn=TUNE.nightDelay;toast("Last world placed. The Long Night is coming.");
+    /* nothing left to place: fold the cards away so the system has more room */
+    if(!dockCollapsed){dockCollapsed=true;applyDock()}}
+  if(audio)pluck(S.bodies[S.bodies.length-1]);
+  syncUI();
+}
+function rewind(){
+  if(!hist.length||S.mode!=="flow")return;
+  {const mt=REC.marks.pop();if(mt!=null){REC.frames=REC.frames.filter(f=>f.t<=mt);REC.events=REC.events.filter(e=>e.t<=mt);REC.t=mt;REC.last=mt}}
+  const o=JSON.parse(hist.pop());S.bodies=o.bodies;S.hand=o.hand;S.turn=o.turn;S.simTime=o.simTime;S.years=o.years||0;S.lost=o.lost;S.placed=o.placed;announced=new Set(o.announced);
+  S.nightIn=0;particles=[];waves=[];dust=[];streams=[];S.comets=[];S.cometWarn=null;computeAcc(S);toast("Rewound to before your last world.");syncUI();
+}
+
+/* ---------- moons ---------- */
+/* moons keep steady orbits around their planet at the speed its mass dictates (real moons sit deep inside the
+   planet's Hill sphere; this game's compressed distances would otherwise let the star tear them away) */
+function moonPos(b,m){const R=m.k*b.r;return [b.x+Math.cos(m.ph)*R,b.y+Math.sin(m.ph)*R]}
+function spinMoons(simDt){for(const b of S.bodies)if(b.moons)for(const m of b.moons){const R=m.k*b.r;m.ph+=Math.sqrt(S.GM*b.m/(R*R*R))*simDt}}
+function drawMoons(isGlow){
+  for(const b of S.bodies){if(!b.moons||!b.moons.length)continue;
+    for(const m of b.moons){const [mx,my]=moonPos(b,m),x=sx(mx),y=sy(my),R=Math.max(1.1,m.s*b.r*VS*1.25);
+      if(!isGlow&&cam.z>1.4){ctx.strokeStyle=rgba(m.color,.1*Math.min(1,cam.z-1.4));ctx.lineWidth=1;ctx.beginPath();ctx.arc(sx(b.x),sy(b.y),m.k*b.r*VS,0,Math.PI*2);ctx.stroke()}
+      const d=Math.hypot(mx,my)||1,L=[-mx/d*.8,-my/d*.8];
+      if(R>=9&&!isGlow){drawCloseUp(ctx,moonObj(m),x,y,R,m.ph*.2,0,dpr,L);continue}
+      ctx.globalCompositeOperation="lighter";const gl=ctx.createRadialGradient(x,y,0,x,y,R*3);gl.addColorStop(0,rgba(m.color,isGlow?.25:.35));gl.addColorStop(1,"rgba(0,0,0,0)");
+      ctx.fillStyle=gl;ctx.beginPath();ctx.arc(x,y,R*3,0,Math.PI*2);ctx.fill();ctx.globalCompositeOperation="source-over";
+      if(!isGlow){const sp=ctx.createRadialGradient(x+L[0]*R*.5,y+L[1]*R*.5,0,x,y,R*1.2);sp.addColorStop(0,"#ffffff");sp.addColorStop(.35,m.color);sp.addColorStop(1,shade(m.color,-.8));
+        ctx.fillStyle=sp;ctx.beginPath();ctx.arc(x,y,R,0,Math.PI*2);ctx.fill();}
+    }}
+}
+
+/* living worlds breathe a soft gold-green halo, stronger with each stage */
+function drawLife(t,isGlow){
+  for(const b of S.bodies){const st=b.stage||0;if(!st)continue;
+    const x=sx(b.x),y=sy(b.y),R=Math.max(3,b.r*VS),pulse=.5+.5*Math.sin(t*1.5+b.id*1.3),R2=R*(2.4+.5*st+.3*pulse);
+    const g=ctx.createRadialGradient(x,y,R*1.05,x,y,R2),a=(isGlow?.14:.1)*(.8+.4*st)*(.65+.35*pulse);
+    g.addColorStop(0,`rgba(190,250,180,${a})`);g.addColorStop(.5,`rgba(214,240,150,${a*.45})`);g.addColorStop(1,"rgba(190,250,180,0)");
+    ctx.globalCompositeOperation="lighter";ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,R2,0,Math.PI*2);ctx.fill();ctx.globalCompositeOperation="source-over";}
+}
+
+/* ---------- comets ---------- */
+/* Comets fall in from the dark on long, open orbits, pulled by the star and every world. Giants bend them away
+   (shielding the system), sometimes catch slow ones as new moons, and a comet that strikes a smaller world
+   knocks it off course. */
+function scheduleComet(night){const g=night?TUNE.cometNightGap:TUNE.cometGap;S.cometIn=g[0]+Math.random()*(g[1]-g[0])}
+function warnComet(){buzz("light");const ang=Math.random()*Math.PI*2;S.cometWarn={ang,t:TUNE.cometWarn,max:TUNE.cometWarn};
+  toast("A comet is falling in.",2600);if(audio&&soundOn){const b=theme().base;tone(b*2,2.6,.04);setTimeout(()=>tone(b*3,2.6,.03),220)}}
+function spawnComet(ang){
+  const R0=S.worldR*1.08,GM=S.GM,q=S.star.radius*3+Math.random()*(S.star.frost-S.star.radius*3);
+  const v=Math.sqrt(2*GM/R0)*(1.02+Math.random()*.05),vt=Math.min(v*.95,Math.sqrt(2*GM*q)/R0),vr=-Math.sqrt(v*v-vt*vt);
+  const ux=Math.cos(ang),uy=Math.sin(ang),dir=Math.random()<.5?1:-1;   // either way round: comets ignore the planets' direction
+  const tx=uy*dir,ty=-ux*dir;
+  S.comets.push({x:ux*R0,y:uy*R0,vx:ux*vr+tx*vt,vy:uy*vr+ty*vt,ax:0,ay:0,m:TYPES.rocky.m*TUNE.cometMass,id:idSeq++,
+    near:{},age:0,seed:Math.floor(Math.random()*1e9),out:false});
+}
+function cometAcc(sys,c){const r2=c.x*c.x+c.y*c.y,r=Math.sqrt(r2),f=-sys.GM/(r2*r),e2=TUNE.soft*TUNE.soft;c.ax=c.x*f;c.ay=c.y*f;
+  for(const b of sys.bodies){const dx=b.x-c.x,dy=b.y-c.y,d2=dx*dx+dy*dy+e2,k=sys.GM*b.m/(d2*Math.sqrt(d2));c.ax+=dx*k;c.ay+=dy*k}}
+function stepComets(sys,h,ev){
+  for(let i=sys.comets.length-1;i>=0;i--){const c=sys.comets[i];
+    c.vx+=c.ax*h*.5;c.vy+=c.ay*h*.5;c.x+=c.vx*h;c.y+=c.vy*h;cometAcc(sys,c);c.vx+=c.ax*h*.5;c.vy+=c.ay*h*.5;c.age+=h;
+    const r=Math.hypot(c.x,c.y);
+    if(r<sys.star.radius){sys.comets.splice(i,1);ev.push({k:"cometStar",c});continue}
+    if(c.x*c.vx+c.y*c.vy>0)c.out=true;
+    if(c.out&&r>sys.worldR*1.25){sys.comets.splice(i,1);continue}
+    let gone=false;
+    for(const b of sys.bodies){const dx=c.x-b.x,dy=c.y-b.y,d=Math.hypot(dx,dy);
+      if(d<b.r+1.5){sys.comets.splice(i,1);gone=true;
+        if(b.type==="gas"){b.shield=(b.shield||0)+1;ev.push({k:"cometGiant",c,b})}
+        else{/* the strike: momentum is shared, and a little of the world is blasted away */
+          const m=b.m+c.m;b.vx=(b.vx*b.m+c.vx*c.m)/m;b.vy=(b.vy*b.m+c.vy*c.m)/m;
+          b.m*=.94;b.r*=Math.cbrt(.94);if(b.m0){b.m0*=.94;b.r0*=Math.cbrt(.94)}b.hits=(b.hits||0)+1;
+          const ls=lifeStage(b);let setback=null;if(ls>0){b.L=ls>=2?TUNE.lifeTH[ls-2]:TUNE.lifeTH[0];b.stage=lifeStage(b);if(b.stage<ls)setback={from:ls,to:b.stage}}
+          ev.push({k:"cometHit",c,b,setback})}
+        break}
+      if(b.type!=="gas")continue;
+      const rvx=c.vx-b.vx,rvy=c.vy-b.vy,inZone=d<b.r*TUNE.shieldR,rec=c.near[b.id];
+      if(inZone&&!rec)c.near[b.id]={a:Math.atan2(rvy,rvx)};
+      /* a slow pass close by: the giant keeps it as a new moon */
+      if(d<b.r*TUNE.captureR&&(b.moons||[]).length<3&&Math.hypot(rvx,rvy)<TUNE.captureAssist*Math.sqrt(2*sys.GM*b.m/d)){
+        sys.comets.splice(i,1);gone=true;
+        const m={k:Math.max(2.3,Math.min(4.2,d/b.r)),s:.11+Math.random()*.04,ph:Math.atan2(dy,dx),color:["#dbe9f4","#cfe0ec","#e4e0f0"][Math.floor(Math.random()*3)],
+          seed:Math.floor(Math.random()*1e9),name:rname(),captured:true};
+        (b.moons||(b.moons=[])).push(m);ev.push({k:"capture",c,b,m});break}
+      if(rec&&!rec.done&&d>b.r*(TUNE.shieldR+.5)){rec.done=true;
+        let da=Math.abs(Math.atan2(rvy,rvx)-rec.a);if(da>Math.PI)da=2*Math.PI-da;
+        if(da>TUNE.shieldBend){b.shield=(b.shield||0)+1;ev.push({k:"deflect",c,b})}}
+    }
+    if(gone)continue;
+  }
+}
+function updateCometWarn(simDt,dt,night){
+  if(S.cometWarn){S.cometWarn.t-=dt;if(S.cometWarn.t<=0){spawnComet(S.cometWarn.ang);S.cometWarn=null}return}
+  if(CINE.active||aim)return;
+  S.cometIn-=simDt;if(S.cometIn<=0){scheduleComet(night);warnComet()}
+}
+/* glowing head, a straight blue gas tail pointing away from the star, and a curved trail of dust */
+function cometTrails(dt){
+  for(const c of S.comets){const r=Math.hypot(c.x,c.y)||1,heat=Math.min(1,Math.pow(S.star.frost*1.1/r,1.5));
+    let n=heat*dt*(reduced?14:44);
+    while(n>0){if(Math.random()>n)break;n-=1;const push=6+Math.random()*16*heat,j=(Math.random()-.5)*5;
+      particles.push({x:c.x,y:c.y,vx:c.vx*.9+c.x/r*push-c.y/r*j,vy:c.vy*.9+c.y/r*push+c.x/r*j,life:.9+Math.random()*1.8,max:2.7,s:.4+Math.random()*.8,
+        c:Math.random()<.6?"#fff4e0":"#bfe4ff"})}}
+}
+function drawComets(isGlow){
+  for(const c of S.comets){const r=Math.hypot(c.x,c.y)||1,heat=Math.min(1,Math.pow(S.star.frost*1.1/r,1.5)),x=sx(c.x),y=sy(c.y);
+    const L=(14+70*heat)*VS,ux=c.x/r,uy=c.y/r,px=-uy,py=ux,w=(1.2+2.2*heat)*Math.min(2,Math.sqrt(cam.z));
+    ctx.globalCompositeOperation="lighter";
+    /* a feathered fan of faint strands reads as glowing gas rather than a solid shape */
+    const tg=ctx.createLinearGradient(x,y,x+ux*L,y+uy*L),ta=(isGlow?.16:.22)*(.35+.65*heat);
+    tg.addColorStop(0,`rgba(185,225,255,${ta})`);tg.addColorStop(.5,`rgba(160,205,255,${ta*.45})`);tg.addColorStop(1,"rgba(160,205,255,0)");
+    ctx.strokeStyle=tg;ctx.lineCap="round";const sway=Math.sin(c.age*3+c.seed)*.06;
+    for(let i=-3;i<=3;i++){const f=i/3,spread=w*3.2*f,bend=(sway+f*.04)*L;ctx.lineWidth=w*(1.3-Math.abs(f)*.7);
+      ctx.globalAlpha=1-Math.abs(f)*.6;ctx.beginPath();ctx.moveTo(x+px*f*w*.4,y+py*f*w*.4);
+      ctx.quadraticCurveTo(x+ux*L*.5+px*(spread*.5+bend),y+uy*L*.5+py*(spread*.5+bend),x+ux*L+px*(spread+bend*1.5),y+uy*L+py*(spread+bend*1.5));ctx.stroke()}
+    ctx.globalAlpha=1;
+    const R=(1.3+1.9*heat)*Math.min(2.5,Math.sqrt(cam.z)),hg=ctx.createRadialGradient(x,y,0,x,y,R*3.2);
+    hg.addColorStop(0,`rgba(255,255,255,${isGlow?.6:.9})`);hg.addColorStop(.3,`rgba(200,235,255,${.3+.25*heat})`);hg.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.fillStyle=hg;ctx.beginPath();ctx.arc(x,y,R*3.2,0,Math.PI*2);ctx.fill();
+    ctx.globalCompositeOperation="source-over";}
+}
+/* where the next comet will come from: a soft pulse at the edge of the screen */
+function drawCometWarn(t){
+  const w=S.cometWarn;if(!w)return;const R0=S.worldR*1.08;let x=sx(Math.cos(w.ang)*R0),y=sy(Math.sin(w.ang)*R0);
+  const m=30,top=120,bot=H-(document.querySelector(".dock-wrap")?.getBoundingClientRect().height||0)-30;
+  x=Math.max(m,Math.min(W-m,x));y=Math.max(top,Math.min(Math.max(top+10,bot),y));
+  const k=1-w.t/w.max,a=Math.min(1,(w.max-w.t)*3)*Math.min(1,w.t*3),pulse=.5+.5*Math.sin(t*7);
+  const cx=sx(0),cy=sy(0),dx=cx-x,dy=cy-y,dl=Math.hypot(dx,dy)||1,ux=dx/dl,uy=dy/dl;
+  ctx.globalCompositeOperation="lighter";
+  const g=ctx.createRadialGradient(x,y,0,x,y,26);g.addColorStop(0,`rgba(190,230,255,${.45*a*(.6+.4*pulse)})`);g.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,26,0,Math.PI*2);ctx.fill();
+  for(let i=0;i<2;i++){const ph=(t*.9+i*.5)%1;ctx.strokeStyle=`rgba(200,235,255,${.55*a*(1-ph)})`;ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(x,y,5+20*ph,0,Math.PI*2);ctx.stroke()}
+  const cd=ctx.createRadialGradient(x,y,0,x,y,4);cd.addColorStop(0,`rgba(255,255,255,${a})`);cd.addColorStop(1,"rgba(200,235,255,0)");ctx.fillStyle=cd;ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle=`rgba(200,235,255,${.6*a})`;ctx.lineWidth=1.3;ctx.lineCap="round";
+  const hx=x+ux*(26+4*pulse),hy=y+uy*(26+4*pulse);ctx.beginPath();ctx.moveTo(hx+ux*7,hy+uy*7);ctx.lineTo(hx-uy*5,hy+ux*5);ctx.moveTo(hx+ux*7,hy+uy*7);ctx.lineTo(hx+uy*5,hy-ux*5);ctx.stroke();
+  ctx.globalCompositeOperation="source-over";
+}
+
+/* ---------- replay ---------- */
+/* Every run is recorded about 30 times a second (worlds, comets, the clock, cinematic camera moves, and the
+   messages and bursts as they happened). Afterwards it can be watched again and scrubbed with a swipe. */
+const REC={on:false,t:0,last:-1,frames:[],events:[],info:new Map(),marks:[]};
+function recReset(){REC.on=true;REC.t=0;REC.last=-1;REC.frames=[];REC.events=[];REC.info=new Map();REC.marks=[]}
+function recEvent(kind,data){if(REC.on&&!REPLAY.active&&S&&S.placed.length)REC.events.push({t:REC.t,kind,data})}
+function recFrame(dt){
+  if(!REC.on||REPLAY.active)return;REC.t+=dt;if(REC.last>=0&&REC.t-REC.last<1/30)return;REC.last=REC.t;
+  const bs=[];
+  for(const b of S.bodies){let inf=REC.info.get(b.id);const ml=(b.moons||[]).length;
+    if(!inf||inf.moons.length!==ml){inf={id:b.id,type:b.type,name:b.name,color:b.color,ring:b.ring,vname:b.vname,label:b.label,seed:b.seed,merges:b.merges,origins:b.origins,
+      moons:(b.moons||[]).map(m=>({...m})),trail:[],ping:0,x:b.x,y:b.y,vx:0,vy:0,r:b.r};REC.info.set(b.id,inf)}
+    bs.push([b.id,b.x,b.y,b.vx,b.vy,b.r,b.stage||0,b.melt||0,(b.moons||[]).map(m=>m.ph),b.L||0,b.lo||0,b.t||0,b.tw||0,b.tf||0,b.shield||0,b.hits||0])}
+  REC.frames.push({t:REC.t,y:S.years,b:bs,c:S.comets.map(c=>[c.x,c.y,c.vx,c.vy,c.age,c.seed]),cam:CINE.active?[cam.x,cam.y,cam.z]:null});
+}
+const REPLAY={active:false,T:0,playing:true,drag:null,saved:null,evI:0,dur:0};
+function rpIndex(T){const F=REC.frames;let lo=0,hi=F.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(F[m].t<=T)lo=m;else hi=m-1}return lo}
+function startReplay(){
+  if(REC.frames.length<5)return;
+  REPLAY.active=true;REPLAY.T=REC.frames[0].t;REPLAY.playing=true;REPLAY.drag=null;REPLAY.dur=REC.frames[REC.frames.length-1].t;
+  REPLAY.saved={bodies:S.bodies,comets:S.comets,years:S.years};REPLAY.evI=0;
+  for(const inf of REC.info.values()){inf.trail=[];inf.lastChime=0;inf.ping=0}
+  particles=[];waves=[];floaters=[];dust=[];streams=[];stopFollow();resetCine();
+  $("results").hidden=true;$("replay").hidden=false;$("dock").style.display="none";hidePortrait();
+  document.querySelector(".dock-wrap").style.marginBottom=Math.max(0,$("replay").offsetHeight-4)+"px";
+  /* timeline marks: every message that played, green for life milestones */
+  const tk=$("rpTicks");tk.textContent="";
+  for(const e of REC.events)if(e.kind==="toast"){const d=document.createElement("span");d.style.left=(e.t/REPLAY.dur*100)+"%";
+    if(/life|thriving|green/i.test(e.data[0]))d.className="life";tk.appendChild(d)}
+  applyReplay(REPLAY.T);syncUI();
+}
+function endReplay(showResults){
+  if(!REPLAY.active)return;stopFollow();REPLAY.active=false;REPLAY.drag=null;
+  if(REPLAY.saved){S.bodies=REPLAY.saved.bodies;S.comets=REPLAY.saved.comets;S.years=REPLAY.saved.years}
+  cam.x=0;cam.y=0;cam.z=1;updateVS();particles=[];waves=[];floaters=[];dust=[];
+  for(const b of S.bodies)b.trail=[];
+  $("replay").hidden=true;$("dock").style.display="";document.querySelector(".dock-wrap").style.marginBottom="";
+  if(showResults)$("results").hidden=false;
+  syncUI();
+}
+/* put the recorded moment at time T on screen (positions blended between the two nearest frames) */
+function applyReplay(T){
+  const F=REC.frames,i=rpIndex(T),f0=F[i],f1=F[Math.min(F.length-1,i+1)],k=f1.t>f0.t?Math.max(0,Math.min(1,(T-f0.t)/(f1.t-f0.t))):0;
+  const list=[];
+  for(const e of f0.b){const inf=REC.info.get(e[0]);if(!inf)continue;const n=f1.b.find(q=>q[0]===e[0])||e;
+    inf.prevY=inf.y;inf.x=e[1]+(n[1]-e[1])*k;inf.y=e[2]+(n[2]-e[2])*k;inf.vx=e[3];inf.vy=e[4];inf.r=e[5];inf.stage=e[6];inf.melt=e[7];inf.L=e[9]||0;inf.lo=e[10]||0;inf.t=e[11]||0;inf.tw=e[12]||0;inf.tf=e[13]||0;inf.shield=e[14]||0;inf.hits=e[15]||0;
+    e[8].forEach((ph,j)=>{if(inf.moons[j])inf.moons[j].ph=ph});
+    /* the trail: walk back through the recording until it covers the usual slice of orbit */
+    const tr=[];let ua=0,prevA=Math.atan2(inf.y,inf.x);tr.push([inf.x,inf.y,0]);
+    for(let j=i;j>=0&&tr.length<TUNE.trailMax;j--){const q=F[j].b.find(z=>z[0]===e[0]);if(!q)break;const a=Math.atan2(q[2],q[1]);let d=a-prevA;
+      if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;ua+=d;prevA=a;if(Math.abs(ua)>TUNE.trailArc)break;tr.push([q[1],q[2],ua])}
+    inf.trail=tr.reverse();list.push(inf)}
+  S.bodies=list;
+  S.comets=f0.c.map(c=>({x:c[0],y:c[1],vx:c[2],vy:c[3],age:c[4],seed:c[5]}));
+  S.years=f0.y+(f1.y-f0.y)*k;
+  if(FOLLOW.id!=null){}
+  else if(f0.cam){const c1=f1.cam||f0.cam;cam.x=f0.cam[0]+(c1[0]-f0.cam[0])*k;cam.y=f0.cam[1]+(c1[1]-f0.cam[1])*k;cam.z=f0.cam[2]+(c1[2]-f0.cam[2])*k}
+  else{cam.x+=(0-cam.x)*.2;cam.y+=(0-cam.y)*.2;cam.z+=(1-cam.z)*.2}
+  updateVS();
+}
+function rpSkipEvents(){REPLAY.evI=0;while(REPLAY.evI<REC.events.length&&REC.events[REPLAY.evI].t<=REPLAY.T)REPLAY.evI++}
+function updateReplay(dt){
+  const scrubbing=!!(REPLAY.drag&&REPLAY.drag.moved);
+  if(REPLAY.playing&&!scrubbing&&!paused){REPLAY.T=Math.min(REPLAY.dur,REPLAY.T+dt*(SURF.active?TUNE.surfSpeed:1));if(REPLAY.T>=REPLAY.dur)REPLAY.playing=false}
+  applyReplay(REPLAY.T);
+  if(REPLAY.playing&&!scrubbing){
+    /* replay what happened, as it happened */
+    while(REPLAY.evI<REC.events.length&&REC.events[REPLAY.evI].t<=REPLAY.T){const e=REC.events[REPLAY.evI++],d=e.data;
+      if(e.kind==="toast")toast(d[0],d[1]);else if(e.kind==="burst")burst(d[0],d[1],d[2],d[3],d[4]);else if(e.kind==="float")addFloat(d[0],d[1],d[2],d[3])}
+    for(const b of S.bodies){if(b.x>0&&b.prevY!=null&&((b.prevY<0&&b.y>=0)||(b.prevY>0&&b.y<=0))&&REPLAY.T<REPLAY.dur*.999){b.ping=1;if(audio)pluck(b)}
+      spawnDust(b);spawnTail(b,dt)}
+    cometTrails(dt);
+  }
+  const f=REPLAY.dur?REPLAY.T/REPLAY.dur*100:0;$("rpFill").style.width=f+"%";$("rpHead").style.left=f+"%";
+  $("rpYear").textContent=fmtYears(S.years);
+  $("rpState").textContent=scrubbing?(REPLAY.drag.dir>0?"Fast-forward":"Rewind"):REPLAY.T>=REPLAY.dur?"The end · tap to watch again":REPLAY.playing?"Replay":"Paused";
+}
+function replayDown(e){const [px]=rel(e);REPLAY.drag={id:e.pointerId,x0:px,T0:REPLAY.T,moved:false,dir:0};try{canvas.setPointerCapture(e.pointerId)}catch(err){}}
+function replayMove(e){const d=REPLAY.drag;if(!d||e.pointerId!==d.id)return;const [px]=rel(e),dx=px-d.x0;
+  if(!d.moved&&Math.abs(dx)>8){d.moved=true;particles=[];waves=[];floaters=[]}
+  if(!d.moved)return;
+  /* gentle near the start of a swipe, faster the farther you slide: a full-width swipe covers most of the run */
+  const u=dx/W,shift=Math.sign(u)*Math.pow(Math.abs(u),1.5)*REPLAY.dur*.9;
+  d.dir=Math.sign(dx);REPLAY.T=Math.max(REC.frames[0].t,Math.min(REPLAY.dur,d.T0+shift));
+}
+function replayUp(e){const d=REPLAY.drag;if(!d||e.pointerId!==d.id)return;REPLAY.drag=null;
+  if(d.moved){rpSkipEvents();if(REPLAY.T<REPLAY.dur)REPLAY.playing=true;return}
+  {const [px,py]=rel(e),w=hitWorld(px,py);if(w){startFollow(w);return}}
+  if(REPLAY.T>=REPLAY.dur){REPLAY.T=REC.frames[0].t;REPLAY.evI=0;REPLAY.playing=true;particles=[];return}
+  REPLAY.playing=!REPLAY.playing;
+}
+
+/* ---------- haptics ---------- */
+/* Inside the iPhone/Android app the game hands each moment to the phone's own haptics engine.
+   In Android browsers it uses vibration patterns. iPhone's browser doesn't allow web vibration, so there
+   only the moments right after a tap (placing a world, picking a card) get a light tap, via a switch. */
+let hapticsOn=true;try{hapticsOn=localStorage.getItem("orrery-haptics")!=="off"}catch(err){}
+const HAPTIC_PATTERNS={tick:[6],light:[10],medium:[18],heavy:[34],success:[12,70,20],warning:[28,90,28]};
+let lastBuzz=0,iosSwitch=null;
+function buzz(kind,fromTap){
+  if(!hapticsOn)return;const now=performance.now();if(now-lastBuzz<(kind==="heavy"||kind==="warning"?60:110))return;lastBuzz=now;
+  try{
+    if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){window.ReactNativeWebView.postMessage(JSON.stringify({type:"haptic",kind}));return}
+    if(navigator.vibrate){navigator.vibrate(HAPTIC_PATTERNS[kind]||[10]);return}
+    if(fromTap){if(!iosSwitch){const lab=document.createElement("label"),inp=document.createElement("input");inp.type="checkbox";inp.setAttribute("switch","");
+        lab.appendChild(inp);lab.setAttribute("aria-hidden","true");lab.style.cssText="position:fixed;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none";document.body.appendChild(lab);iosSwitch=lab}
+      iosSwitch.click()}
+  }catch(err){}
+}
+const EVENT_HAPTIC={merge:"heavy",cometHit:"heavy",cometGiant:"medium",deflect:"light",capture:"success",lifeStage:"success",lifeFade:"light",lifeLost:"warning",melt:"light",swallow:"warning",eject:"warning"};
+
+/* ---------- saving: pictures from a world's surface, and whole replays kept on the device ---------- */
+/* on a Claude page, files go through Claude's own save prompt; elsewhere the share sheet, then a plain download */
+let dlNS;
+async function getDownloads(){if(dlNS!==undefined)return dlNS;try{dlNS=(window.claude&&typeof window.claude.use==="function")?await window.claude.use("downloads"):null}catch(err){dlNS=null}return dlNS}
+async function shareOrDownload(blob,name){
+  const dl=await getDownloads();
+  if(dl){try{await dl.save({filename:name,data:blob});return "downloaded"}catch(err){if(err&&(err.code==="declined"||err.code==="rate_limited"))return "cancelled"}}
+  try{const file=new File([blob],name,{type:blob.type});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"Orrery"});return "shared"}}catch(err){if(err&&err.name==="AbortError")return "cancelled"}
+  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);return "downloaded";
+}
+function savePicture(){
+  const me=surfBody();if(!me)return;
+  const c=document.createElement("canvas");c.width=SCV.width;c.height=SCV.height;const g=c.getContext("2d");g.drawImage(SCV,0,0);
+  g.setTransform(dpr,0,0,dpr,0,0);
+  /* a soft caption in the corner: the world, the star, the year */
+  const sh=g.createLinearGradient(0,H-110,0,H);sh.addColorStop(0,"rgba(3,4,11,0)");sh.addColorStop(1,"rgba(3,4,11,.55)");g.fillStyle=sh;g.fillRect(0,H-110,W,110);
+  g.textAlign="left";g.fillStyle="rgba(236,239,254,.95)";g.font='26px "Tenor Sans", Optima, serif';g.fillText(me.name,20,H-48);
+  g.fillStyle="rgba(196,204,238,.85)";g.font='500 12px Figtree, system-ui, sans-serif';
+  g.fillText(((me.label||TYPES[me.type].label)+" · "+S.star.name+" · "+fmtYears(S.years)).toUpperCase(),20,H-26);
+  g.textAlign="right";g.fillStyle="rgba(255,217,160,.8)";g.font='15px "Tenor Sans", Optima, serif';g.fillText("Orrery",W-20,H-50);
+  c.toBlob(async b=>{if(!b)return;const r=await shareOrDownload(b,`orrery-${me.name.toLowerCase()}.png`);if(r!=="cancelled")toast(r==="shared"?"Picture ready to share.":"Picture saved.",2400)},"image/png");
+  if(audio)themeChord([4,6],.5);
+}
+/* replays live in the browser's own database on this device (IndexedDB), so they work offline */
+const IDB={db:null};
+function idbOpen(){return new Promise((res,rej)=>{if(IDB.db)return res(IDB.db);let rq;try{rq=indexedDB.open("orrery",1)}catch(err){return rej(err)}
+  rq.onupgradeneeded=()=>{const d=rq.result;if(!d.objectStoreNames.contains("meta"))d.createObjectStore("meta",{keyPath:"id"});if(!d.objectStoreNames.contains("data"))d.createObjectStore("data",{keyPath:"id"})};
+  rq.onsuccess=()=>{IDB.db=rq.result;res(IDB.db)};rq.onerror=()=>rej(rq.error)})}
+function idbReq(store,mode,fn){return idbOpen().then(d=>new Promise((res,rej)=>{const tx=d.transaction(store,mode),r=fn(tx.objectStore(store));tx.oncomplete=()=>res(r&&r.result);tx.onerror=()=>rej(tx.error)}))}
+const round2=(k,v)=>typeof v==="number"?Math.round(v*100)/100:v;
+let savedThisRun=false;
+async function saveRun(){
+  if(!REC.frames.length||!S)return;
+  const strip=b=>{const o=Object.assign({},b);o.trail=[];delete o.lastChime;return o};
+  const frames=REC.frames.filter((f,i)=>i%2===0||i===REC.frames.length-1);   /* every other frame: motion is blended back in on playback */
+  const id=Date.now(),best=Math.max(0,...S.bodies.map(b=>b.stage||0));
+  const meta={id,star:S.star.name,score:S.finalScore,date:new Date().toISOString(),worlds:S.bodies.length,life:best,names:S.bodies.slice(0,3).map(b=>b.name)};
+  const data={id,v:1,star:S.star.name,seed:S.seed,score:S.finalScore,lost:S.lost,placed:S.placed,final:S.bodies.map(strip),
+    rec:JSON.parse(JSON.stringify({frames,events:REC.events,info:[...REC.info.entries()].map(([k,v])=>[k,strip(v)])},round2))};
+  try{await idbReq("data","readwrite",st=>st.put(data));await idbReq("meta","readwrite",st=>st.put(meta));
+    savedThisRun=true;$("saveRunBtn").textContent="Saved";$("saveRunBtn").disabled=true;toast("Replay saved on this device.",2400)}
+  catch(err){toast("This browser couldn't save the replay.",3000)}
+}
+async function openSaved(){
+  const list=$("savedList");list.textContent="";$("saved").hidden=false;
+  let metas=[];try{metas=await idbReq("meta","readonly",st=>st.getAll())||[]}catch(err){}
+  metas.sort((a,b)=>b.id-a.id);
+  if(!metas.length){const p=document.createElement("p");p.className="saved-empty";p.textContent="No saved replays yet. At the end of a run, tap Save this replay.";list.appendChild(p);return}
+  for(const m of metas){const li=document.createElement("li"),t=document.createElement("div");t.className="sv-t";
+    const b=document.createElement("b");b.textContent=`${m.star} · ${m.score} points`;
+    const sp=document.createElement("span");const d=new Date(m.date);
+    sp.textContent=`${d.toLocaleDateString(undefined,{month:"short",day:"numeric"})} · ${m.worlds} worlds${m.life?" · "+LIFE_NAMES[m.life].toLowerCase():""} · ${m.names.join(", ")}`;t.append(b,sp);
+    const w=document.createElement("button");w.className="btn primary";w.type="button";w.textContent="Watch";w.onclick=()=>loadRun(m.id);
+    const x=document.createElement("button");x.className="btn";x.type="button";x.textContent="Delete";x.setAttribute("aria-label","Delete this replay");
+    x.onclick=async()=>{try{await idbReq("data","readwrite",st=>st.delete(m.id));await idbReq("meta","readwrite",st=>st.delete(m.id))}catch(err){}openSaved()};
+    li.append(t,w,x);list.appendChild(li)}
+}
+async function loadRun(id){
+  let d=null;try{d=await idbReq("data","readonly",st=>st.get(id))}catch(err){}
+  if(!d){toast("That replay couldn't be opened.",2600);return}
+  $("saved").hidden=true;
+  const star=STARS.find(q=>q.name===d.star)||STARS[0];
+  newSystem(star);REC.on=false;
+  S.seed=d.seed;resize();          /* the same nebula and stars as the night it was played */
+  S.bodies=d.final;S.lost=d.lost||[];S.placed=d.placed||[];S.turn=S.count;S.years=1e9;S.comets=[];
+  REC.frames=d.rec.frames;REC.events=d.rec.events;REC.info=new Map(d.rec.info);
+  computeAcc(S);renderTracker();
+  finish();savedThisRun=true;$("saveRunBtn").textContent="Saved";$("saveRunBtn").disabled=true;
+  startReplay();
+}
+
+/* ---------- melting ice worlds ---------- */
+/* comet tail: vapor keeps the world's orbital motion but is pushed straight away from the star,
+   so the tail points away from the star and curves gently along the orbit */
+let streams=[];
+function spawnTail(b,dt){
+  if(!b.melt||b.melt<=0)return;
+  const r=Math.hypot(b.x,b.y)||1,ox=b.x/r,oy=b.y/r,col=b.color||TYPES[b.type].color;
+  let n=Math.min(6,b.melt*dt*(reduced?12:38));
+  while(n>0){if(Math.random()>n){break}n-=1;
+    const push=12+Math.random()*28*Math.min(2,.6+b.melt*.5),j=(Math.random()-.5)*6;
+    particles.push({x:b.x+(Math.random()-.5)*b.r,y:b.y+(Math.random()-.5)*b.r,
+      vx:b.vx*.97+ox*push-oy*j,vy:b.vy*.97+oy*push+ox*j,life:1.4+Math.random()*2.2,max:3.6,s:.5+Math.random()*1.1,
+      c:Math.random()<.5?col:"#eef6ff"});}
+}
+/* what's left spreads along the world's own orbit: a glowing streak that lengthens toward a ring and fades */
+function makeStream(b){
+  const mu=S.GM,r=Math.hypot(b.x,b.y),v2=b.vx*b.vx+b.vy*b.vy,E=v2/2-mu/r;
+  if(E>=0){burst(b.x,b.y,b.color,"#ffffff",40);return}
+  const a=-mu/(2*E),rv=b.x*b.vx+b.y*b.vy,k=v2-mu/r,ex=(k*b.x-rv*b.vx)/mu,ey=(k*b.y-rv*b.vy)/mu,e=Math.min(.95,Math.hypot(ex,ey));
+  const bb=a*Math.sqrt(1-e*e),rot=Math.atan2(ey,ex),cr=Math.cos(rot),sr=Math.sin(rot),cx=-a*ex,cy=-a*ey;
+  const lx=(b.x-cx)*cr+(b.y-cy)*sr,ly=-(b.x-cx)*sr+(b.y-cy)*cr,lvx=b.vx*cr+b.vy*sr,lvy=-b.vx*sr+b.vy*cr;
+  const dir=(lx*lvy-ly*lvx)>0?1:-1,T=2*Math.PI*Math.sqrt(a*a*a/mu);
+  streams.push({cx,cy,a,b:bb,cr,sr,E:Math.atan2(ly/bb,lx/a),w:dir*2*Math.PI/T,t:0,max:9,c:b.color||TYPES.ice.color,seed:Math.random()*1000});
+}
+function updateStreams(simDt,dt){for(let i=streams.length-1;i>=0;i--){const st=streams[i];st.E+=st.w*simDt;st.t+=dt;if(st.t>st.max)streams.splice(i,1)}}
+function drawStreams(){
+  if(!streams.length)return;ctx.globalCompositeOperation="lighter";ctx.lineCap="round";
+  for(const st of streams){
+    const k=st.t/st.max,fade=Math.pow(1-k,1.4),spread=.25+(Math.PI-.25)*sstep(0,1,k*1.25),N=96;
+    const P=E=>{const ca=Math.cos(E)*st.a,sb=Math.sin(E)*st.b;return [st.cx+st.cr*ca-st.sr*sb,st.cy+st.sr*ca+st.cr*sb]};
+    let prev=P(st.E-spread);
+    for(let i=1;i<=N;i++){const u=i/N,E=st.E-spread+u*2*spread,cur=P(E),prof=Math.exp(-Math.pow((u-.5)/.3,2));
+      ctx.strokeStyle=mixA(st.c,.45,.55*fade*prof);ctx.lineWidth=(.8+3*prof)*(1-k*.5);
+      ctx.beginPath();ctx.moveTo(sx(prev[0]),sy(prev[1]));ctx.lineTo(sx(cur[0]),sy(cur[1]));ctx.stroke();
+      if(i%3===0){const q=Math.sin(st.seed+i*12.9898)*.5+.5;ctx.fillStyle=mixA(st.c,.7,.7*fade*prof*q);
+        ctx.beginPath();ctx.arc(sx(cur[0])+(q-.5)*6,sy(cur[1])+(Math.cos(i*7.1)*3),.6+q,0,Math.PI*2);ctx.fill();}
+      prev=cur;}
+  }
+  ctx.globalCompositeOperation="source-over";
+}
+
+/* ---------- cinematic merges ---------- */
+/* when two worlds are about to collide: slow time, glide the camera in, show them up close, then ease back out */
+const CINE={active:false,phase:"",ids:[],t:0,after:-1,ts:1,zT:1};
+function findImminent(){
+  const B=S.bodies;
+  for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++){const a=B[i],b=B[j];
+    const dx=b.x-a.x,dy=b.y-a.y,dvx=b.vx-a.vx,dvy=b.vy-a.vy,dv2=dvx*dvx+dvy*dvy;if(dv2<1e-6)continue;
+    const ts=-(dx*dvx+dy*dvy)/dv2;if(ts<0||ts>.35)continue;
+    if(Math.hypot(dx+dvx*ts,dy+dvy*ts)<(a.r+b.r)*.85)return [a,b];}
+  return null;
+}
+function caption(text){const el=$("cineCap");if(text){recEvent("toast",[text,2600]);el.textContent=text;el.classList.add("on")}else el.classList.remove("on")}
+function startCine(a,b){
+  CINE.active=true;CINE.phase="in";CINE.ids=[a.id,b.id];CINE.t=0;CINE.after=-1;
+  CINE.zT=Math.max(2.5,Math.min(8,150/(Math.hypot(a.x-b.x,a.y-b.y)*view.scale)));
+  hidePortrait();stopFollow();caption(`${a.name} and ${b.name} are about to collide`);
+  if(audio&&soundOn){const th=theme();tone(th.base/2,4.5,.12);setTimeout(()=>tone(th.base*.75,4,.07),400)}
+  syncUI();
+}
+function inCine(b){return (b.origins||[b.id]).some(id=>CINE.ids.includes(id))||CINE.ids.includes(b.id)}
+function cineFocus(){
+  const hits=S.bodies.filter(inCine);if(!hits.length)return null;
+  let x=0,y=0;for(const b of hits){x+=b.x;y+=b.y}return [x/hits.length,y/hits.length];
+}
+/* the impact: a slow bloom, a wide shockwave, and a halo of glowing debris drifting around the new world */
+function cineImpact(e){
+  CINE.after=0;CINE.ids.push(e.n.id);
+  const n=e.n,c1=e.a.color||TYPES[e.a.type].color,c2=e.c.color||TYPES[e.c.type].color,k=reduced?30:110;
+  for(let i=0;i<k;i++){const ang=Math.random()*6.283,sp=4+Math.random()*26;
+    particles.push({x:n.x+Math.cos(ang)*n.r*.6,y:n.y+Math.sin(ang)*n.r*.6,vx:n.vx+Math.cos(ang)*sp,vy:n.vy+Math.sin(ang)*sp,
+      life:2+Math.random()*3,max:5,s:.5+Math.random()*1.4,c:Math.random()<.5?c1:c2});}
+  waves.push({x:n.x,y:n.y,t:0,max:2.4,R:n.r*9,c:c1},{x:n.x,y:n.y,t:0,max:3.2,R:n.r*16,c:c2});
+  caption(e.a.type===e.c.type&&e.a.type!=="gas"?`${n.name} is born`:`${n.name} absorbs ${(e.a.m<e.c.m?e.a:e.c).name}`);
+  if(audio&&soundOn){const th=theme();tone(th.base/4,6,.06);tone(th.base/2,5,.035);setTimeout(()=>themeChord([0,2,4,7]),600)}
+}
+function updateCine(dt){
+  if(!CINE.active)return;
+  CINE.t+=dt;
+  const f=cineFocus(),k=Math.min(1,dt*4);
+  if(CINE.phase==="in"){
+    if(f){cam.x+=(f[0]-cam.x)*k;cam.y+=(f[1]-cam.y)*k}
+    cam.z+=(CINE.zT-cam.z)*Math.min(1,dt*2.2);
+    CINE.ts+=(.12-CINE.ts)*Math.min(1,dt*3);
+    if(CINE.after>=0){CINE.after+=dt;if(CINE.after>2.6)CINE.phase="out"}
+    else{
+      /* for now, close approaches always end in a collision: once near, the pair is drawn together */
+      const pair=S.bodies.filter(inCine);
+      if(pair.length===2){const [a,b]=pair,d=Math.hypot(a.x-b.x,a.y-b.y);
+        if(d<(a.r+b.r)*2.4||CINE.t>4){const m=a.m+b.m,cx=(a.x*a.m+b.x*b.m)/m,cy=(a.y*a.m+b.y*b.m)/m,pull=CINE.t>4?1:Math.min(1,dt*1.5);
+          a.x+=(cx-a.x)*pull;a.y+=(cy-a.y)*pull;b.x+=(cx-b.x)*pull;b.y+=(cy-b.y)*pull;}}
+    }
+    if(!f)CINE.phase="out";
+  }else{
+    const m=Math.min(1,dt*2.4);cam.z+=(1-cam.z)*m;cam.x+=(0-cam.x)*m;cam.y+=(0-cam.y)*m;
+    CINE.ts+=(1-CINE.ts)*Math.min(1,dt*3);
+    if(CINE.t>1&&CINE.after>=0&&CINE.after<99)CINE.after=99;
+    if(Math.abs(cam.z-1)<.01&&Math.hypot(cam.x,cam.y)<.5){cam.x=0;cam.y=0;cam.z=1;FOLLOW.blend=1;CINE.active=false;CINE.ts=1;caption("");syncUI()}
+    if(CINE.t>1.2&&$("cineCap").classList.contains("on")&&cam.z<1.6)caption("");
+  }
+  updateVS();
+}
+function resetCine(){CINE.active=false;CINE.ts=1;cam.x=0;cam.y=0;cam.z=1;FOLLOW.blend=1;updateVS();caption("")}
+/* cinematic letterbox bars, stronger the further we're zoomed in */
+function drawLetterbox(){
+  if(!CINE.active)return;const k=Math.max(0,Math.min(1,(cam.z-1)/Math.max(.5,CINE.zT-1))),h=H*.075*k;if(h<.5)return;
+  ctx.fillStyle="rgba(2,3,8,.92)";ctx.fillRect(0,0,W,h);ctx.fillRect(0,H-h,W,h);
+}
+
+/* ---------- follow a world ---------- */
+/* tap a world: the camera glides in and follows it, with a panel of its details; Back returns to the whole system */
+const FOLLOW={id:null,timer:0,dockWas:false,blend:1,from:{x:0,y:0,z:1}};
+function followBody(){if(FOLLOW.id==null||!S)return null;return S.bodies.find(b=>b.id===FOLLOW.id||(b.origins||[]).includes(FOLLOW.id))||null}
+function hitWorld(px,py){
+  let best=null,bd=1e9;
+  for(const b of S.bodies){const R=Math.max(4,b.r*VS*1.25),d=Math.hypot(px-sx(b.x),py-sy(b.y));if(d<R+16&&d<bd){bd=d;best=b}}
+  return best;
+}
+function startFollow(b){
+  if(FOLLOW.id==null){FOLLOW.dockWas=dockCollapsed;if(!dockCollapsed){dockCollapsed=true;applyDock()}}
+  FOLLOW.from={x:cam.x,y:cam.y,z:cam.z};FOLLOW.blend=0;
+  FOLLOW.id=b.id;FOLLOW.timer=0;hidePortrait();renderFollow(b);
+  const el=$("follow");el.classList.remove("hide");el.setAttribute("aria-hidden","false");syncUI();
+}
+function stopFollow(){
+  exitSurface();
+  if(FOLLOW.id==null)return;FOLLOW.id=null;FOLLOW.from={x:cam.x,y:cam.y,z:cam.z};FOLLOW.blend=0;
+  const el=$("follow");el.classList.add("hide");el.setAttribute("aria-hidden","true");
+  if(dockCollapsed!==FOLLOW.dockWas){dockCollapsed=FOLLOW.dockWas;applyDock()}
+  syncUI();
+}
+function cycleFollow(dir){
+  const list=S.bodies.slice().sort((a,b)=>Math.hypot(a.x,a.y)-Math.hypot(b.x,b.y));if(!list.length)return;
+  const cur=followBody(),i=cur?list.indexOf(cur):-1;startFollow(list[(i+dir+list.length)%list.length]);
+}
+function renderFollow(b){
+  const T=TYPES[b.type],r=Math.hypot(b.x,b.y),st=S.star;
+  $("fKicker").textContent=(b.label||T.label)+(b.merges?" · merged ×"+b.merges:"");$("fName").textContent=b.name;
+  $("fStand").textContent=(b.type==="gas"?"Float above ":"Stand on ")+b.name;
+  let zone,inZone=false,frac=null;
+  if(b.type==="rocky"){inZone=r>=st.warm[0]&&r<=st.warm[1];zone=inZone?"In the warm zone":(r<st.warm[0]?"Too close to the star":"Too far from the star");frac=b.t>0?b.tw/b.t:null}
+  else if(b.type==="ice"){inZone=r>=st.frost;zone=inZone?"Past the frost line":"Inside the frost line, melting";frac=b.t>0?b.tf/b.t:null}
+  else{inZone=true;zone="Giants score anywhere"}
+  const zd=$("fZone");zd.textContent=zone;zd.classList.toggle("good",inZone);
+  $("fTime").textContent=frac==null?(b.type==="gas"?"—":"Just arrived"):Math.round(frac*100)+"%";
+  const bp=bodyPoints(b);$("fPts").textContent=bp.p;
+  $("fParts").textContent=bp.parts.map(q=>q[0]+" +"+q[1]).join(" · ");
+  $("fTimeLab").textContent=b.type==="rocky"?"Time in warm zone":b.type==="ice"?"Time past frost line":"Time in zone";
+  const a=semiMajor(b,S.GM);
+  $("fYear").textContent=a?Math.round(2*Math.PI*Math.sqrt(a*a*a/S.GM)*TUNE.yearsPerSim)+" years":"Escaping";
+  const h=harmonies().find(h=>h.a===b||h.c===b);
+  const melting=b.type==="ice"&&b.melt>0&&b.m0;
+  const notes=[];if(melting)notes.push(`Melting: ${Math.round(b.m/b.m0*100)}% of its ice left`);else if(h)notes.push(`In ${h.lab} harmony with ${(h.a===b?h.c:h.a).name}`);
+  if(b.moons&&b.moons.length)notes.push((b.moons.length>1?"Moons ":"Moon ")+b.moons.map(m=>m.name).join(" and "));
+  $("fNote").textContent=notes.join(" · ");
+  const lr=$("fLifeRow");lr.hidden=b.type!=="rocky";
+  if(b.type==="rocky"){const st=b.stage||0,TH=TUNE.lifeTH,lo=st?TH[st-1]:0,hi=TH[Math.min(st,TH.length-1)],L=b.L||0;
+    $("fLife").textContent="Life: "+LIFE_NAMES[st]+(L>0&&b.lo>0?" (fading)":"");
+    $("fLifeBar").style.width=(st>=3?100:Math.max(0,Math.min(100,(L-lo)/(hi-lo)*100)))+"%";}
+}
+function updateFollow(dt){
+  if(CINE.active||!S)return;
+  if(REPLAY.active&&FOLLOW.id==null)return;
+  let b=followBody();
+  if(FOLLOW.id!=null&&!b){stopFollow();toast("That world is gone.")}
+  if(b&&b.id!==FOLLOW.id)FOLLOW.id=b.id;
+  let tx=0,ty=0,tz=1;
+  if(b){tz=Math.max(2.5,Math.min(10,34/(b.r*1.25*view.scale)));tx=b.x;ty=b.y+70/(view.scale*tz);
+    FOLLOW.timer-=dt;if(FOLLOW.timer<=0){FOLLOW.timer=.25;renderFollow(b)}}
+  /* glide from where the camera was to the target, recomputing the target every frame so a moving world stays centered */
+  FOLLOW.blend=Math.min(1,FOLLOW.blend+dt/1.1);
+  const e=FOLLOW.blend<.5?2*FOLLOW.blend*FOLLOW.blend:1-Math.pow(-2*FOLLOW.blend+2,2)/2,f=FOLLOW.from;
+  /* zoom eases in a log scale so the glide feels even */
+  cam.x=f.x+(tx-f.x)*e;cam.y=f.y+(ty-f.y)*e;cam.z=Math.exp(Math.log(f.z)+(Math.log(tz)-Math.log(f.z))*e);
+  updateVS();
+}
+$("fBack").addEventListener("click",stopFollow);
+$("fPrev").addEventListener("click",()=>cycleFollow(-1));
+$("fNext").addEventListener("click",()=>cycleFollow(1));
+
+/* ---------- standing on a world ---------- */
+/* the view from a world's horizon: its own sky, its star rising and setting as it turns, and its neighbors
+   overhead as painted globes with real phases (sizes exaggerated for drama, as at true scale they'd be dots) */
+const SURF={active:false,id:null,t:0,phi0:0,ridges:null,blobs:null};
+const SCV=$("surfCv"),SCX=SCV.getContext("2d");
+const wrapPI=a=>{a=(a+Math.PI)%(2*Math.PI);if(a<0)a+=2*Math.PI;return a-Math.PI};
+function sizeSurface(){SCV.width=Math.round(W*dpr);SCV.height=Math.round(H*dpr)}
+function ridgeProfile(rnd,n,rough,ridged){const fr=[1,2,3,5,8,13,21,34],ph=fr.map(()=>rnd()*6.283),am=fr.map((f,k)=>Math.pow(f,-.95)*(k>2?rough:1));
+  const raw=[...Array(n+1)].map((_,i)=>{let h=0,t=0;for(let k=0;k<fr.length;k++){let v=Math.sin(i/n*6.283*fr[k]+ph[k]);if(ridged&&k<4)v=1-2*Math.abs(v);h+=v*am[k];t+=am[k]}return h/t});
+  const lo=Math.min(...raw),hi=Math.max(...raw);return raw.map(v=>(v-lo)/(hi-lo||1))}
+/* a soft round puff in one color, drawn once and reused (cloud tops on giants) */
+function puffSprite(rgb){const q=rgb.map(v=>Math.round(v/8)*8),key=q.join(",");SURF.spr=SURF.spr||new Map();let c=SURF.spr.get(key);if(c)return c;
+  c=document.createElement("canvas");c.width=c.height=64;const x=c.getContext("2d"),gr=x.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,`rgba(${key},1)`);gr.addColorStop(.5,`rgba(${key},.7)`);gr.addColorStop(1,`rgba(${key},0)`);x.fillStyle=gr;x.fillRect(0,0,64,64);
+  if(SURF.spr.size>60)SURF.spr.clear();SURF.spr.set(key,c);return c}
+function enterSurface(){
+  const b=followBody();if(!b)return;
+  SURF.active=true;SURF.id=b.id;SURF.t=0;
+  const rnd=mulberry((b.seed||1)^0x51a7);
+  const ice=b.type==="ice";
+  const dune=b.vname==="Dune",ember=b.vname==="Ember";
+  /* every world gets its own landscape from its seed: the same world always looks the same, no two alike */
+  const lr=mulberry((b.seed||1)^0x10c4),pk=a=>a[Math.floor(lr()*a.length)];
+  SURF.look={height:.75+lr()*.6,sharp:.75+lr()*.7,bayW:.14+lr()*.16,bayX:.38+lr()*.24,
+    rockTint:pk([[150,80,60],[170,130,80],[90,100,125],[120,90,140],[110,110,100],[80,115,115]]),rockMix:.28+lr()*.36,
+    skyTint:pk([[255,170,190],[170,210,255],[200,170,255],[160,255,220],[255,210,160]]),skyMix:.1+lr()*.22,waterTint:pk([[20,60,85],[20,75,65],[45,45,90],[70,55,80],[25,85,95]]),
+    veg:pk([[70,150,80],[60,150,140],[60,110,170],[170,110,60],[150,90,170],[120,160,60]]),
+    tree:pk(["conifer","conifer","round","spire"]),treeDensity:.55+lr()*.45,
+    stacks:lr()<.55?2+Math.floor(lr()*4):0,stackSeed:lr(),
+    aurora:lr()<(ice?.65:.25),auroraC:pk([[120,255,180],[120,220,255],[255,140,220],[180,150,255]]),auroraSeed:lr(),
+    volcano:ember&&lr()<.75,volX:.2+lr()*.6,
+    mesas:dune&&lr()<.65?1+Math.floor(lr()*3):0,mesaSeed:lr(),
+    lightning:b.type==="gas"&&lr()<.5,cloudTint:pk([[255,225,240],[215,232,255],[255,238,205],[228,215,255]]),cloudMix:.12+lr()*.25};
+  SURF.ridges=dune?[ridgeProfile(rnd,180,.55,false),ridgeProfile(rnd,180,.5,false),ridgeProfile(rnd,180,.45,false),ridgeProfile(rnd,180,.4,false)]
+    :[ridgeProfile(rnd,180,ice?1.7:ember?1.5:1.2,true),ridgeProfile(rnd,180,ice?1.5:ember?1.3:1,ice||ember),ridgeProfile(rnd,180,ice?1.3:ember?1.1:.9,ice||ember),ridgeProfile(rnd,180,ice?1.1:.7,false)];
+  SURF.ridges=SURF.ridges.map(r=>r.map(v=>Math.pow(v,SURF.look.sharp)));
+  SURF.blobs=[...Array(34)].map(()=>({x:rnd(),y:rnd(),r:.05+rnd()*.09,s:.004+rnd()*.008,l:rnd()}));
+  SURF.trees=[...Array(46)].map(()=>({u:rnd(),h:.55+rnd()*.45,w:.28+rnd()*.12,layer:rnd()<.45?2:3}));SURF.spr=new Map();
+  /* start with the star low on the left horizon, about to rise */
+  SURF.phi0=Math.atan2(-b.y,-b.x)+1.15;
+  sizeSurface();
+  const T=TYPES[b.type];
+  $("sKicker").textContent="Standing on "+(b.type==="gas"?"the cloud tops of ":"")+(b.label||T.label).replace(/^(\w)/,c=>c==="A"||c==="E"||c==="I"||c==="O"||c==="U"?"an "+c:"a "+c);
+  $("sName").textContent=b.name;
+  const el=$("surface");el.hidden=false;el.classList.add("fading");requestAnimationFrame(()=>el.classList.remove("fading"));
+  if(audio&&soundOn){themeChord([0,4,7]);setTimeout(()=>pluck(b),700)}
+}
+function exitSurface(){
+  if(!SURF.active)return;SURF.active=false;const el=$("surface");el.classList.add("fading");setTimeout(()=>{if(!SURF.active)el.hidden=true},600);
+}
+const DEFAULT_LOOK={height:1,sharp:1,bayW:.2,bayX:.5,rockTint:[110,110,100],rockMix:0,skyTint:[255,255,255],skyMix:0,waterTint:[20,60,85],veg:[70,150,80],tree:"conifer",treeDensity:1,
+  stacks:0,stackSeed:0,aurora:false,auroraC:[120,255,180],auroraSeed:0,volcano:false,volX:.5,mesas:0,mesaSeed:0,lightning:false,cloudTint:[255,255,255],cloudMix:0};
+function surfBody(){return S.bodies.find(b=>b.id===SURF.id||(b.origins||[]).includes(SURF.id))||null}
+function drawSurface(t,dt){
+  const me=surfBody();if(!me){exitSurface();toast("That world is gone.");return}
+  if(me.id!==SURF.id)SURF.id=me.id;
+  SURF.t+=dt;
+  const g=SCX;g.setTransform(dpr,0,0,dpr,0,0);
+  const hz=H*.72,phi=SURF.t*2*Math.PI/TUNE.surfDay+SURF.phi0;
+  const toSky=th=>{const a=wrapPI(th-phi);return {a,x:W/2+a/(Math.PI/2)*W*.42,y:hz-Math.cos(a)*H*.52,up:Math.cos(a)}};
+  /* sky colors from the world's atmosphere and the star's light */
+  const st=S.star,col=me.color||TYPES[me.type].color,c0s=hexRGB(col);
+  const L=SURF.look||DEFAULT_LOOK;
+  let atm=me.type==="rocky"?mixC(hexRGB("#6fa8ff"),hexRGB(col),.3):me.type==="ice"?mixC(hexRGB("#bfe8ff"),hexRGB(col),.3):mixC(hexRGB(col),[255,255,255],.2);
+  atm=mixC(atm,L.skyTint,L.skyMix);
+  const sun=toSky(Math.atan2(-me.y,-me.x)),day=Math.max(0,Math.min(1,sun.up+.25));
+  const rgb=c=>`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+  const top=mixC([5,6,15],atm,.28*day),mid=mixC(mixC([10,12,32],atm,.35),hexRGB(st.color),.12+.25*day),low=mixC(mixC(atm,hexRGB(st.color),.35),[255,255,255],.1*day);
+  const sky=g.createLinearGradient(0,0,0,hz);sky.addColorStop(0,rgb(top));sky.addColorStop(.62,rgb(mixC(top,mid,.8)));sky.addColorStop(1,rgb(mixC(mid,low,.35+.5*day)));
+  g.fillStyle=sky;g.fillRect(0,0,W,H);
+  /* the galaxy beyond, fading as the sky brightens */
+  g.globalCompositeOperation="lighter";g.globalAlpha=1-.72*day;
+  for(const n of nebula){const ox=-W*.15+Math.sin(SURF.t*.01+n.ph)*W*.04,oy=-H*.2;g.drawImage(n.c,ox,oy,n.w,n.h)}
+  for(const s of twinkles){const a=(reduced?.5:.35+.35*Math.sin(t*s.sp+s.p));g.fillStyle=`rgba(235,240,255,${a})`;g.beginPath();g.arc(s.x,s.y*.75,s.s,0,Math.PI*2);g.fill()}
+  g.globalAlpha=1;
+  /* the star */
+  if(sun.up>-.3){const d=Math.hypot(me.x,me.y)||1,Rs=Math.max(7,Math.min(28,st.radius*480/d));
+    const gl=g.createRadialGradient(sun.x,sun.y,0,sun.x,sun.y,Rs*9);gl.addColorStop(0,rgba(st.color,.55));gl.addColorStop(.25,rgba(st.color,.14));gl.addColorStop(1,"rgba(0,0,0,0)");
+    g.fillStyle=gl;g.beginPath();g.arc(sun.x,sun.y,Rs*9,0,Math.PI*2);g.fill();
+    const cg=g.createRadialGradient(sun.x,sun.y,0,sun.x,sun.y,Rs*1.4);cg.addColorStop(0,st.core);cg.addColorStop(.6,rgba(st.color,.95));cg.addColorStop(1,rgba(st.color,0));
+    g.fillStyle=cg;g.beginPath();g.arc(sun.x,sun.y,Rs*1.4,0,Math.PI*2);g.fill();}
+  g.globalCompositeOperation="source-over";
+  /* neighbors overhead, farthest first, lit from the star with their true phase */
+  const others=S.bodies.filter(b=>b!==me).map(b=>{const dx=b.x-me.x,dy=b.y-me.y,d=Math.hypot(dx,dy);return {b,d,p:toSky(Math.atan2(dy,dx))}}).filter(o=>o.p.up>-.15).sort((u,v)=>v.d-u.d);
+  /* auroras: slow curtains of light on some worlds' nights */
+  if(L.aurora&&day<.6){const ac=L.auroraC,fade=(1-day/.6);g.save();g.globalCompositeOperation="lighter";
+    for(let c=0;c<2;c++){const base=H*(.24+.09*c+.04*L.auroraSeed),gr=g.createLinearGradient(0,base-H*.2,0,base+H*.02);
+      gr.addColorStop(0,`rgba(${ac[0]},${ac[1]},${ac[2]},0)`);gr.addColorStop(.75,`rgba(${ac[0]},${ac[1]},${ac[2]},${.16*fade})`);gr.addColorStop(1,`rgba(${ac[0]},${ac[1]},${ac[2]},0)`);g.fillStyle=gr;
+      for(let x=0;x<W;x+=5){const y=base+Math.sin(x*.011+t*.12+c*2+L.auroraSeed*9)*H*.035,hh=H*(.09+.06*(.5+.5*Math.sin(x*.027+t*.25+c)));
+        g.globalAlpha=.45+.55*Math.sin(x*.05+t*.4+c*3)*Math.sin(x*.013+c);g.fillRect(x,y-hh,5,hh)}}
+    g.globalAlpha=1;g.restore()}
+  /* standing on a ringed giant: its rings arch across the sky */
+  if(me.ring){g.save();g.globalCompositeOperation="lighter";const rc=mixC(c0s,[255,255,255],.35);
+    for(let i=0;i<7;i++){const a=(i===4?.025:.1+.06*Math.sin(i*1.9))*(.6+.4*day);g.strokeStyle=`rgba(${rc[0]|0},${rc[1]|0},${rc[2]|0},${a})`;g.lineWidth=W*.026;
+      g.beginPath();g.ellipse(W*.5,hz+H*.06,W*(.7+i*.055),H*(.5+i*.028),-.1,Math.PI*1.02,Math.PI*1.98);g.stroke()}g.restore()}
+  /* realistic: other worlds are points of light (a tiny disc only when a giant passes very close), dimmed by daylight,
+     each with its name beside it */
+  const labels=[];g.font="500 11px Figtree, system-ui, sans-serif";
+  for(const o of others){const b=o.b,R=Math.max(1.3,Math.min(10,b.r*110/o.d)),col=b.color||TYPES[b.type].color;
+    /* phase: angle at the neighbor between the star and us; 0 = full, pi = new */
+    const sxv=-b.x,syv=-b.y,vx=me.x-b.x,vy=me.y-b.y,cosP=(sxv*vx+syv*vy)/((Math.hypot(sxv,syv)||1)*(Math.hypot(vx,vy)||1)),phase=Math.acos(Math.max(-1,Math.min(1,cosP)));
+    const lit=.35+.65*(1+Math.cos(phase))/2,vis=Math.max(.15,1-day*.8)*Math.min(1,(o.p.up+.15)*4);
+    let lx=sun.x-o.p.x,ly=sun.y-o.p.y;const ln=Math.hypot(lx,ly)||1,m=.35+1.25*phase/Math.PI;lx=lx/ln*m;ly=ly/ln*m;
+    if(R<5){g.globalCompositeOperation="lighter";const halo=R*3.2+2;
+      const gd=g.createRadialGradient(o.p.x,o.p.y,0,o.p.x,o.p.y,halo);gd.addColorStop(0,rgba(col,.75*lit*vis));gd.addColorStop(.35,rgba(col,.22*lit*vis));gd.addColorStop(1,"rgba(0,0,0,0)");
+      g.fillStyle=gd;g.beginPath();g.arc(o.p.x,o.p.y,halo,0,Math.PI*2);g.fill();
+      g.fillStyle=`rgba(255,255,255,${.9*lit*vis})`;g.beginPath();g.arc(o.p.x,o.p.y,Math.max(.9,R*.55),0,Math.PI*2);g.fill();
+      g.globalCompositeOperation="source-over";}
+    else{const sp=(b.seed%997)/997;g.globalAlpha=vis;drawCloseUp(g,b,o.p.x,o.p.y,R,sp+t*.01,sp+t*.015,dpr,[lx,ly]);g.globalAlpha=1}
+    /* name label, nudged so labels don't overlap */
+    const tw=g.measureText(b.name).width,right=o.p.x<W-tw-30,tx=right?o.p.x+Math.max(R,3)+7:o.p.x-Math.max(R,3)-7-tw;let ty=o.p.y+4;
+    for(let k=0;k<6;k++){if(!labels.some(L=>tx<L.x+L.w&&tx+tw>L.x&&Math.abs(ty-L.y)<12))break;ty+=12}
+    labels.push({x:tx,y:ty,w:tw,a:.75*vis,name:b.name});
+  }
+  /* comets crossing the sky, tails pointing away from the star */
+  for(const c of S.comets){const dx=c.x-me.x,dy=c.y-me.y,d=Math.hypot(dx,dy),p=toSky(Math.atan2(dy,dx));if(p.up<-.1)continue;
+    const r=Math.hypot(c.x,c.y)||1,heat=Math.min(1,Math.pow(S.star.frost*1.1/r,1.5)),near=Math.min(1,90/d);
+    let tx=p.x-sun.x,ty=p.y-sun.y;const tl=Math.hypot(tx,ty)||1;tx/=tl;ty/=tl;const L=(30+120*heat)*(.5+near),w=1.5+3*near;
+    g.globalCompositeOperation="lighter";
+    const tg=g.createLinearGradient(p.x,p.y,p.x+tx*L,p.y+ty*L);tg.addColorStop(0,`rgba(190,230,255,${.55*(.4+.6*heat)})`);tg.addColorStop(1,"rgba(190,230,255,0)");
+    g.fillStyle=tg;g.beginPath();g.moveTo(p.x-ty*w,p.y+tx*w);g.lineTo(p.x+tx*L-ty*w*3,p.y+ty*L+tx*w*3);g.lineTo(p.x+tx*L+ty*w*3,p.y+ty*L-tx*w*3);g.lineTo(p.x+ty*w,p.y-tx*w);g.closePath();g.fill();
+    const hg=g.createRadialGradient(p.x,p.y,0,p.x,p.y,6+6*near);hg.addColorStop(0,"rgba(255,255,255,.95)");hg.addColorStop(1,"rgba(0,0,0,0)");
+    g.fillStyle=hg;g.beginPath();g.arc(p.x,p.y,6+6*near,0,Math.PI*2);g.fill();g.globalCompositeOperation="source-over";}
+  /* your own moons: the big, detailed sights in this sky */
+  for(const m of (me.moons||[])){const [mx,my]=moonPos(me,m),p=toSky(Math.atan2(my-me.y,mx-me.x));if(p.up<-.15)continue;
+    const Rm=Math.max(24,Math.min(78,m.s/m.k*520));
+    const sxv=-mx,syv=-my,vx=me.x-mx,vy=me.y-my,cosP=(sxv*vx+syv*vy)/((Math.hypot(sxv,syv)||1)*(Math.hypot(vx,vy)||1)),phase=Math.acos(Math.max(-1,Math.min(1,cosP)));
+    let lx=sun.x-p.x,ly=sun.y-p.y;const ln=Math.hypot(lx,ly)||1,k=.35+1.25*phase/Math.PI;lx=lx/ln*k;ly=ly/ln*k;
+    drawCloseUp(g,moonObj(m),p.x,p.y,Rm,m.ph*.1,0,dpr,[lx,ly]);}
+  /* names last, so a moon never hides them */
+  g.font="500 11px Figtree, system-ui, sans-serif";g.textAlign="left";
+  for(const L of labels){g.fillStyle=`rgba(225,232,255,${L.a})`;g.fillText(L.name,L.x,L.y)}
+  /* haze along the horizon */
+  const hzg=g.createLinearGradient(0,hz-H*.22,0,hz+4);hzg.addColorStop(0,"rgba(0,0,0,0)");hzg.addColorStop(1,`rgba(${atm[0]|0},${atm[1]|0},${atm[2]|0},${.18+.3*day})`);
+  g.fillStyle=hzg;g.fillRect(0,hz-H*.22,W,H*.22+4);
+  /* sunrise and sunset: a warm glow along the horizon beneath the star */
+  {const near=Math.max(0,1-Math.abs(sun.up-.05)*2.4);if(near>0){const hgw=g.createRadialGradient(sun.x,hz,0,sun.x,hz,W*.95);
+    hgw.addColorStop(0,rgba(st.color,.32*near));hgw.addColorStop(.4,rgba(st.color,.1*near));hgw.addColorStop(1,"rgba(0,0,0,0)");
+    g.globalCompositeOperation="lighter";g.fillStyle=hgw;g.fillRect(0,hz-H*.45,W,H*.5);g.globalCompositeOperation="source-over"}}
+  /* the ground: layered ranges fading into haze with distance, following the world's curve; giants show cloud banks instead */
+  const curve=x=>Math.pow(x-W/2,2)/(W*4.4),N=180,rgbS=c=>`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+  const c0=hexRGB(col),dark=[6,7,18],mistC=mixC(atm,[255,255,255],.12*day);
+  if(me.type==="gas"){
+    /* soft cloud banks: rows of feathered puffs, farther rows paler and hazier, tops lit by the sky */
+    const cc0=mixC(c0,L.cloudTint,L.cloudMix),deep=mixC(cc0,dark,.82);
+    const bgd=g.createLinearGradient(0,hz,0,H);bgd.addColorStop(0,rgbS(deep));bgd.addColorStop(1,"rgb(4,5,12)");
+    g.fillStyle=bgd;g.fillRect(0,hz+H*.02,W,H);
+    for(let layer=0;layer<5;layer++){
+      const k=layer/4,yb=hz-H*.025+layer*H*.048+layer*layer*H*.005;
+      const body=mixC(mixC(cc0,atm,.55*(1-k)),dark,.18+k*.58),lit=mixC(mixC(body,[255,255,255],.28+.18*(1-k)),hexRGB(st.color),.25*day);
+      const sb=puffSprite(body),sl=puffSprite(lit);
+      SURF.blobs.forEach((bl,i)=>{
+        const span=1.3,x=(((bl.x+layer*.21)+SURF.t*bl.s*.45*(1+layer*.5))%span-.15)*W,r=(bl.r*.8+.045)*W*(1+k*.9),y=yb+Math.sin(i*1.7+layer)*H*.01+r*.22;
+        g.globalAlpha=.92;g.drawImage(sb,x-r*1.4,y-r*.95,r*2.8,r*1.9);
+        g.globalAlpha=(.5-.28*k)*(.6+.4*day+.2);g.drawImage(sl,x-r*1.05,y-r*1.02,r*2.1,r*1.05);
+      });
+      g.globalAlpha=1;
+      /* mist drifting between the banks */
+      const hzr=g.createLinearGradient(0,yb-H*.035,0,yb+H*.045);hzr.addColorStop(0,rgba("#000000",0));hzr.addColorStop(.6,`rgba(${mistC[0]|0},${mistC[1]|0},${mistC[2]|0},${(.1+.07*day)*(1-k*.6)})`);hzr.addColorStop(1,"rgba(0,0,0,0)");
+      g.fillStyle=hzr;g.fillRect(0,yb-H*.035,W,H*.08);
+    }
+    /* soft lightning flickering deep in the clouds at night */
+    if(L.lightning&&day<.5){const cyc=(t*.33+L.cloudMix*10)%5,n=Math.floor((t*.33+L.cloudMix*10)/5);
+      if(cyc<.35){const fl=(cyc<.08||(cyc>.16&&cyc<.22))?1:.3,lx=((n*.618+.2)%1)*W,ly=hz+H*(.06+.05*((n*.37)%1)),R=W*.35;
+        const lg=g.createRadialGradient(lx,ly,0,lx,ly,R);lg.addColorStop(0,`rgba(230,220,255,${.22*fl*(1-day*2)})`);lg.addColorStop(1,"rgba(230,220,255,0)");
+        g.globalCompositeOperation="lighter";g.fillStyle=lg;g.fillRect(lx-R,ly-R,R*2,R*2);g.globalCompositeOperation="source-over"}}
+  }else{
+    const ice=me.type==="ice",vn=me.vname,terra=me.type==="rocky"&&vn==="Terra",dune=me.type==="rocky"&&vn==="Dune",ember=me.type==="rocky"&&vn==="Ember",wet=terra||ice;
+    const lifts=ice?[.07,.045,.02,-.012]:dune?[.045,.03,.014,-.012]:[.06,.04,.018,-.012];
+    const amps=(ice?[.1,.08,.065,.05]:dune?[.05,.045,.04,.036]:ember?[.085,.07,.06,.05]:[.075,.062,.055,.048]).map(v=>v*L.height);
+    const ridgeY=(k,x)=>{const i=Math.max(0,Math.min(N,Math.round(x/W*N)));return hz-H*lifts[k]+curve(x)-SURF.ridges[k][i]*H*amps[k]};
+    /* on worlds with water, the nearest range opens into a bay framed by headlands */
+    const bay=wet?(x=>H*.34*(1-sstep(L.bayW,L.bayW+.24,Math.abs(x/W-L.bayX)))):null;
+    const RY=(k,x)=>ridgeY(k,x)+(k===3&&bay?bay(x):0);
+    const rangePath=k=>{g.beginPath();g.moveTo(0,H);for(let i=0;i<=N;i++){const x=i/N*W;g.lineTo(x,RY(k,x))}g.lineTo(W,H);g.closePath()};
+    const sunLow=Math.max(0,1-Math.abs(sun.up)*1.4),lightAmt=sun.up>-.1?(.45+.55*sunLow)*Math.min(1,(sun.up+.1)*5):0;
+    const litC=mixC(hexRGB(st.color),[255,255,255],.3),emberC=[255,120,60];
+    const layerCol=k=>{const depth=k/3,haze=(1-depth)*(ice?.62:.72);
+      let base=mixC(mixC(c0,L.rockTint,L.rockMix),dark,(ice?.25:dune?.3:ember?.62:.4)+.48*depth);
+      return mixC(base,mixC(mistC,hexRGB(st.color),.12*day),haze)};
+    /* soft rays fanning up from a low star, behind the ranges */
+    if(sun.up>-.08&&sunLow>.05){g.save();g.globalCompositeOperation="lighter";
+      for(let i=0;i<9;i++){const a=-Math.PI/2+(i-4)*.21+Math.sin(t*.05+i)*.03,len=H*.85,wd=.035+.025*Math.abs(Math.sin(i*2.1));
+        const gr=g.createRadialGradient(sun.x,sun.y,0,sun.x,sun.y,len);gr.addColorStop(0,rgba(st.color,.042*sunLow));gr.addColorStop(.6,rgba(st.color,.012*sunLow));gr.addColorStop(1,rgba(st.color,0));
+        g.fillStyle=gr;g.beginPath();g.moveTo(sun.x,sun.y);g.lineTo(sun.x+Math.cos(a-wd)*len,sun.y+Math.sin(a-wd)*len);g.lineTo(sun.x+Math.cos(a+wd)*len,sun.y+Math.sin(a+wd)*len);g.closePath();g.fill()}
+      g.restore()}
+    const drawRange=k=>{const depth=k/3,lc=layerCol(k);
+      rangePath(k);const top=hz-H*lifts[k]-H*amps[k],fg=g.createLinearGradient(0,top,0,hz+H*.12);
+      fg.addColorStop(0,rgbS(mixC(lc,mixC(mistC,[255,255,255],.2),ice?.18:.08)));fg.addColorStop(1,rgbS(mixC(lc,dark,.55)));
+      g.fillStyle=fg;g.fill();
+      g.save();rangePath(k);g.clip();
+      /* sunlit faces: soft light under the crest on slopes turned toward the star */
+      if(lightAmt>.02){const hg=g.createLinearGradient(0,0,W,0);
+        for(let i=0;i<=30;i++){const x=i/30*W,x0=Math.max(0,x-7),x1=Math.min(W,x+7),sl=(RY(k,x1)-RY(k,x0))/(x1-x0),facing=sun.x<x?-sl:sl;
+          hg.addColorStop(i/30,rgba("#"+litC.map(v=>(v|0).toString(16).padStart(2,"0")).join(""),Math.max(0,Math.min(1,facing*2.4+.12))*lightAmt*(.32-.14*depth)))}
+        g.globalCompositeOperation="lighter";g.fillStyle=hg;
+        for(const [d,a] of [[.01,1],[.026,.55],[.055,.28]]){g.globalAlpha=a;g.beginPath();
+          for(let i=0;i<=N;i+=2){const x=i/N*W;i?g.lineTo(x,RY(k,x)):g.moveTo(x,RY(k,x))}for(let i=N;i>=0;i-=2){const x=i/N*W;g.lineTo(x,RY(k,x)+H*d)}g.closePath();g.fill()}
+        g.globalAlpha=1;g.globalCompositeOperation="source-over"}
+      /* texture: faint rock strata following the ridges, or wind ripples on dunes */
+      if(k>=1){g.lineWidth=1;g.strokeStyle=dune?`rgba(255,235,200,${.05+.03*day})`:`rgba(255,255,255,${(.025+.02*day)*(ice?1.6:1)})`;
+        for(let j=1;j<=(dune?9:5);j++){g.beginPath();const off=H*(dune?.006+j*.007:.012+j*.013);
+          for(let i=0;i<=N;i+=3){const x=i/N*W,w=dune?Math.sin(x*.06+j*1.7)*H*.004:Math.sin(x*.013+j*2.3)*H*.003;const y=RY(k,x)+off+w;i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()}}
+      g.restore();
+      /* a whisper of starlight along the far ridgelines when the star is low */
+      if(k<=1){const graze=sunLow*(k===0?.5:.35)*(sun.up>-.15?1:0);if(graze>.02){
+        g.save();g.globalCompositeOperation="lighter";g.shadowColor=rgba(st.color,.6*graze);g.shadowBlur=10;g.strokeStyle=rgba(st.color,.22*graze);g.lineWidth=1.2;
+        g.beginPath();for(let i=0;i<=N;i+=2){const x=i/N*W,y=RY(k,x);i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();g.restore()}}
+      /* trees once life is green: feathery conifers, hazier in the distance */
+      if(me.type==="rocky"&&me.stage>=2&&k>=2){g.fillStyle=rgbS(mixC(mixC(lc,dark,.15),L.veg,.24));
+        for(const tr of SURF.trees){if(tr.layer!==k)continue;if(me.stage<3&&tr.u*7%1>.5)continue;if((tr.u*13.7)%1>L.treeDensity)continue;
+          const x=tr.u*W,yb=RY(k,x)+2;if(yb>H)continue;const h=H*(k===3?.05:.028)*tr.h*(me.stage>=3?1:.7)*(dune?.7:1),w=h*tr.w,sway=Math.sin(t*.8+tr.u*40)*h*.02;
+          if(L.tree==="round"){const r=w*1.05;g.fillRect(x-h*.025,yb-h*.42,h*.05,h*.42);g.beginPath();
+            g.arc(x+sway,yb-h*.72,r,0,Math.PI*2);g.arc(x-r*.7+sway,yb-h*.55,r*.75,0,Math.PI*2);g.arc(x+r*.72+sway,yb-h*.57,r*.7,0,Math.PI*2);g.fill();continue}
+          if(L.tree==="spire"){g.fillRect(x-h*.02,yb-h*.15,h*.04,h*.15);g.beginPath();g.ellipse(x+sway,yb-h*.58,w*.34,h*.5,0,0,Math.PI*2);g.fill();continue}
+          g.beginPath();g.moveTo(x+sway,yb-h);
+          for(let jj=1;jj<=6;jj++){const yy=yb-h+h*jj/6.3,ww=w*(.25+jj/6*.75);g.lineTo(x-ww+sway*(1-jj/6),yy);g.lineTo(x-ww*.35,yy-h*.03)}
+          g.lineTo(x-w*.08,yb);g.lineTo(x+w*.08,yb);
+          for(let jj=6;jj>=1;jj--){const yy=yb-h+h*jj/6.3,ww=w*(.25+jj/6*.75);g.lineTo(x+ww*.35,yy-h*.03);g.lineTo(x+ww+sway*(1-jj/6),yy)}
+          g.closePath();g.fill()}}
+      /* glowing lava threading down the nearer ranges of an Ember world */
+      if(ember&&k>=2){g.save();g.globalCompositeOperation="lighter";g.lineCap="round";g.lineJoin="round";
+        const pulse=.7+.3*Math.sin(t*.7+k);g.shadowColor=`rgba(255,110,50,${.8*pulse})`;g.shadowBlur=9;
+        for(let c=0;c<(k===3?4:3);c++){const x0=((c*.271+k*.137+.12)%1)*W;let x=x0,y=RY(k,x0)+4;const segs=7+(c%3);
+          for(let st2=0;st2<segs;st2++){const f=st2/segs,nx=x+Math.sin(c*3.1+st2*1.7+k)*W*.028,ny=y+H*(k===3?.011:.006)*(1+f*.6);
+            const a=Math.min(1,(k===3?.95:.65)*pulse*(1-f*.8)*(.7+.3*Math.sin(t*1.3+st2+c)));
+            g.strokeStyle=`rgba(255,${110+c*14},60,${a*.35})`;g.lineWidth=(k===3?5:3.4)*(1-f*.5);g.beginPath();g.moveTo(x,y);g.lineTo(nx,ny);g.stroke();
+            g.strokeStyle=`rgba(255,${170+c*12},90,${a})`;g.lineWidth=(k===3?1.7:1.1)*(1-f*.5);g.beginPath();g.moveTo(x,y);g.lineTo(nx,ny);g.stroke();x=nx;y=ny}}
+        g.restore()}
+      /* mist settling in the valley in front of each farther range */
+      if(k<3){const y0=hz-H*lifts[k+1]-H*amps[k+1]*.6,mg=g.createLinearGradient(0,y0-H*.03,0,y0+H*.05);
+        const mc=dune?mixC(c0,[255,240,215],.4):ember?mixC([90,40,40],mistC,.5):mistC;
+        mg.addColorStop(0,"rgba(0,0,0,0)");mg.addColorStop(.55,`rgba(${mc[0]|0},${mc[1]|0},${mc[2]|0},${(.12+.1*day)*(1-depth*.5)})`);mg.addColorStop(1,"rgba(0,0,0,0)");
+        g.fillStyle=mg;g.fillRect(0,y0-H*.03,W,H*.08)}
+    };
+    const frac=v=>v-Math.floor(v);
+    for(let k=0;k<3;k++){drawRange(k);
+      if(k===1&&L.volcano){const vx=L.volX*W,base=ridgeY(1,vx)+H*.03,vh=H*.12*L.height,vw=W*.32,lc=mixC(layerCol(1),dark,.15);
+        g.fillStyle=rgbS(lc);g.beginPath();g.moveTo(vx-vw/2,base);g.quadraticCurveTo(vx-vw*.16,base-vh*.55,vx-vw*.05,base-vh);g.lineTo(vx+vw*.05,base-vh);g.quadraticCurveTo(vx+vw*.16,base-vh*.55,vx+vw/2,base);g.closePath();g.fill();
+        g.save();g.globalCompositeOperation="lighter";const pulse=.75+.25*Math.sin(t*.9);
+        const cg=g.createRadialGradient(vx,base-vh,0,vx,base-vh,vw*.18);cg.addColorStop(0,`rgba(255,140,60,${.55*pulse})`);cg.addColorStop(1,"rgba(255,90,40,0)");g.fillStyle=cg;g.fillRect(vx-vw*.2,base-vh-vw*.2,vw*.4,vw*.4);
+        g.strokeStyle=`rgba(255,150,70,${.5*pulse})`;g.lineWidth=1.4;g.beginPath();g.moveTo(vx+vw*.02,base-vh);for(let q=1;q<8;q++)g.lineTo(vx+vw*.02+Math.sin(q*1.7)*vw*.03+q*vw*.012,base-vh+vh*q/8);g.stroke();g.restore();
+        /* a slow plume of smoke */
+        const sp=puffSprite([70,55,60]);for(let q=0;q<9;q++){const life=frac(t*.02+q/9),px=vx+life*W*.25+Math.sin(life*5+q)*10,py=base-vh-life*H*.22,r=W*(.04+life*.12);
+          g.globalAlpha=.32*Math.sin(life*Math.PI)*(.6+.4*day);g.drawImage(sp,px-r,py-r*.7,r*2,r*1.4)}g.globalAlpha=1}
+      if(k===1&&L.mesas){for(let q=0;q<L.mesas;q++){const mx=(.15+.7*frac(L.mesaSeed*7.1+q*.37))*W,base=ridgeY(1,mx)+H*.02,mh=H*(.035+.03*frac(q*.53+L.mesaSeed*3)),mw=W*(.08+.08*frac(q*.71+L.mesaSeed));
+          const lc=mixC(layerCol(1),[255,235,200],.06);g.fillStyle=rgbS(lc);g.beginPath();g.moveTo(mx-mw*.62,base);g.lineTo(mx-mw*.44,base-mh*.92);g.lineTo(mx-mw*.4,base-mh);g.lineTo(mx+mw*.42,base-mh);g.lineTo(mx+mw*.48,base-mh*.9);g.lineTo(mx+mw*.64,base);g.closePath();g.fill();
+          if(lightAmt>.02){const side=sun.x<mx?-1:1;g.fillStyle=rgba("#ffe2b8",.12*lightAmt);g.beginPath();g.moveTo(mx+side*mw*.42,base-mh);g.lineTo(mx+side*mw*.64,base);g.lineTo(mx+side*mw*.2,base);g.lineTo(mx+side*mw*.1,base-mh);g.closePath();g.fill()}
+          g.strokeStyle="rgba(255,235,205,.07)";g.lineWidth=1;for(let z=1;z<4;z++){g.beginPath();g.moveTo(mx-mw*(.42+z*.05),base-mh*(1-z*.22));g.lineTo(mx+mw*(.44+z*.05),base-mh*(1-z*.22));g.stroke()}}}
+      /* wisps of mist (or blown sand) drifting slowly between the ranges */
+      if(k===1){const wc=dune?mixC(c0,[255,240,215],.45):ember?[120,70,70]:mixC(mistC,[255,255,255],.2),sp=puffSprite(wc);
+        for(let i=0;i<6;i++){const x=(((i*.19+SURF.t*(.0035+i*.0007))%1.3)-.15)*W,y=hz-H*(.005+.012*(i%3)),r=W*(.16+.05*(i%2));
+          g.globalAlpha=(dune?.16:.12)*(.6+.4*day);g.drawImage(sp,x-r,y-r*.22,r*2,r*.44)}g.globalAlpha=1}}
+    /* water on Terra worlds (a shimmering sea) and ice worlds (a still, frozen lake) */
+    if(wet){const yw=hz+H*.035;g.save();g.beginPath();g.rect(0,yw,W,H-yw);g.clip();
+      const wg=g.createLinearGradient(0,yw,0,H);
+      wg.addColorStop(0,rgbS(mixC(mixC(mixC(mid,low,.6),ice?[200,225,240]:dark,ice?.2:.28),L.waterTint,ice?.08:.25)));wg.addColorStop(1,rgbS(mixC(mixC(top,dark,ice?.25:.55),L.waterTint,ice?.06:.3)));
+      g.fillStyle=wg;g.fillRect(0,yw,W,H-yw);
+      /* reflections of the ranges, mirrored and darkened */
+      g.save();g.translate(0,2*yw);g.scale(1,-1);
+      for(let k=0;k<3;k++){rangePath(k);g.fillStyle=rgbS(mixC(layerCol(k),dark,ice?.25:.4));g.globalAlpha=ice?.75:.6;g.fill()}
+      g.restore();g.globalAlpha=1;
+      g.globalCompositeOperation="lighter";
+      /* a glitter path under the star (and a softer one under each moon) */
+      const glints=(gx,gy,colr,amp,count)=>{if(gy>yw)return;for(let i=0;i<count;i++){const f=i/count,y=yw+Math.pow(f,1.5)*(H-yw)*.95+2,spread=6+(y-yw)*(ice?.05:.32);
+          const x=gx+Math.sin(t*(ice?.2:1.1)+i*7.3)*spread,w=(ice?10:4+f*26)*(.6+.4*Math.sin(i*3.7)),a=amp*(ice?.55:(.35+.65*Math.abs(Math.sin(t*2.2+i*2.9))))*(1-f*.6);
+          g.strokeStyle=rgba(colr,a);g.lineWidth=ice?2:1+f*1.5;g.beginPath();g.moveTo(x-w/2,y);g.lineTo(x+w/2,y);g.stroke()}};
+      if(sun.up>-.08)glints(sun.x,sun.y,st.color,.55*Math.min(1,(sun.up+.08)*4),ice?20:42);
+      for(const m of (me.moons||[])){const [mx,my]=moonPos(me,m),p=toSky(Math.atan2(my-me.y,mx-me.x));if(p.up>0)glints(p.x,p.y,"#dfe6f2",.25*(1-day*.7),ice?12:26)}
+      /* gentle ripples, or for a frozen lake, faint cracks and sparkles */
+      if(!ice){for(let i=0;i<34;i++){const f=i/34,y=yw+Math.pow(f,1.8)*(H-yw);g.strokeStyle=`rgba(255,255,255,${(.03+.03*day)*(1-f*.5)})`;g.lineWidth=.8+f;
+          g.beginPath();for(let x=-20;x<=W+20;x+=24){const yy=y+Math.sin(x*.03+t*.6+i)*(1+f*3);x<=-20?g.moveTo(x,yy):g.lineTo(x,yy)}g.stroke()}}
+      else{g.strokeStyle="rgba(235,245,255,.08)";g.lineWidth=.8;for(let c=0;c<7;c++){let x=((c*.173+.05)%1)*W,y=yw+H*(.02+.03*(c%3));g.beginPath();g.moveTo(x,y);
+          for(let q=0;q<6;q++){x+=Math.sin(c*2.7+q*1.9)*W*.05;y+=H*.02*(1+q*.4);g.lineTo(x,y)}g.stroke()}}
+      g.globalCompositeOperation="source-over";
+      /* the shoreline: a thin soft line where water meets land */
+      const sh=g.createLinearGradient(0,yw-2,0,yw+5);sh.addColorStop(0,"rgba(0,0,0,0)");sh.addColorStop(.5,`rgba(${mistC[0]|0},${mistC[1]|0},${mistC[2]|0},${.22+.15*day})`);sh.addColorStop(1,"rgba(0,0,0,0)");
+      g.fillStyle=sh;g.fillRect(0,yw-2,W,7);
+      if(L.stacks){for(let q=0;q<L.stacks;q++){const x=W*(L.bayX+(frac(L.stackSeed*7.3+q*.37)-.5)*.46),base=yw+H*(.012+.03*frac(q*.61+L.stackSeed)),
+          sh2=H*(.045+.07*frac(q*.43+L.stackSeed*3))*(ice?1.6:1),w=sh2*(ice?.16+.1*frac(q*.29+L.stackSeed*5):.2+.16*frac(q*.29+L.stackSeed*5));
+          const lc=ice?mixC(layerCol(2),[230,240,255],.25):mixC(layerCol(2),dark,.2);
+          const pts=ice?[[-.5,0],[-.32,-.45],[-.14,-.88],[0,-1],[.08,-.82],[.24,-.42],[.5,0]]:[[-.5,0],[-.44,-.55],[-.33,-.92],[-.08,-1],[.18,-.88],[.36,-.6],[.5,0]];
+          const shape=(dir)=>{g.beginPath();pts.forEach(([u,v],ii)=>{const px=x+u*w,py=base+v*sh2*dir;ii?g.lineTo(px,py):g.moveTo(px,py)});g.closePath()};
+          g.globalAlpha=.4;shape(-1);g.fillStyle=rgbS(mixC(lc,dark,.3));g.fill();g.globalAlpha=1;   /* its reflection */
+          shape(1);g.fillStyle=rgbS(lc);g.fill();
+          if(lightAmt>.02){const side=sun.x<x?-1:1;g.fillStyle=rgba("#"+litC.map(v=>(v|0).toString(16).padStart(2,"0")).join(""),.16*lightAmt);
+            g.beginPath();g.moveTo(x+side*w*.08,base-sh2);g.lineTo(x+side*w*.5,base);g.lineTo(x,base);g.closePath();g.fill()}
+          if(!ice&&me.type==="rocky"&&me.stage>=2){g.fillStyle=rgbS(mixC(mixC(lc,dark,.3),L.veg,.24));g.beginPath();g.ellipse(x-w*.05,base-sh2*1.0,w*.32,sh2*.06,0,0,Math.PI*2);g.fill()}}}
+      g.restore()}
+    drawRange(3);const nearCol=layerCol(3);
+    /* fine grass along the nearest ridge once life is green, swaying slowly */
+    if(me.type==="rocky"&&me.stage>=2){g.strokeStyle=rgbS(mixC(mixC(nearCol,dark,.2),L.veg,.22));g.lineWidth=.9;g.lineCap="round";g.beginPath();
+      const n=me.stage>=3?260:160;for(let i=0;i<n;i++){const x=(i*37.7%n)/n*W,y=RY(3,x)+1.5;if(y>H)continue;const h=3+(i*13.3%6)*(me.stage>=3?1.3:1),sw=Math.sin(t*.9+i*.5)*1.4;
+        g.moveTo(x,y);g.quadraticCurveTo(x+sw*.3,y-h*.6,x+sw,y-h)}g.stroke()}
+    g.globalCompositeOperation="lighter";
+    if(me.type==="rocky"&&me.stage>=2){const n=me.stage>=3?30:12;for(let i=0;i<n;i++){
+      const bx=(i*61.8%100)/100*W+Math.sin(t*.25+i*1.7)*18,by=hz+H*.03+((i*37.3)%100)/100*H*.18+Math.sin(t*.45+i)*8,a=(.5+.5*Math.sin(t*1.6+i*2.3))*(1-day*.7);
+      const ffc=mixC(L.veg,[255,255,190],.55),fg2=g.createRadialGradient(bx,by,0,bx,by,7);fg2.addColorStop(0,`rgba(${ffc[0]|0},${ffc[1]|0},${ffc[2]|0},${.6*a})`);fg2.addColorStop(1,`rgba(${ffc[0]|0},${ffc[1]|0},${ffc[2]|0},0)`);g.fillStyle=fg2;g.beginPath();g.arc(bx,by,7,0,Math.PI*2);g.fill()}}
+    if(ice){for(let i=0;i<46;i++){const x=(i*97.3%100)/100*W,y=hz+H*.05+((i*53.7)%100)/100*H*.3,tw=.5+.5*Math.sin(t*1.4+i);
+      g.fillStyle=`rgba(230,245,255,${.24*tw})`;g.beginPath();g.arc(x,y,.7+tw*.8,0,Math.PI*2);g.fill()}}
+    /* embers drifting up from the lava */
+    if(ember){for(let i=0;i<26;i++){const life=((t*.05+i*.137)%1),x=((i*.389)%1)*W+Math.sin(t*.4+i)*14,y=H*(1-life*.55)-H*.05,a=Math.sin(life*Math.PI)*.55;
+      const eg=g.createRadialGradient(x,y,0,x,y,4);eg.addColorStop(0,`rgba(255,${150+(i%4)*20},80,${a})`);eg.addColorStop(1,"rgba(255,120,60,0)");g.fillStyle=eg;g.beginPath();g.arc(x,y,4,0,Math.PI*2);g.fill()}}
+    g.globalCompositeOperation="source-over";
+  }
+  /* soft vignette */
+  const vg=g.createRadialGradient(W/2,H*.45,Math.min(W,H)*.35,W/2,H*.45,Math.max(W,H)*.75);vg.addColorStop(0,"rgba(0,0,0,0)");vg.addColorStop(1,"rgba(2,3,8,.55)");
+  g.fillStyle=vg;g.fillRect(0,0,W,H);
+}
+$("fStand").addEventListener("click",enterSurface);
+$("sBack").addEventListener("click",exitSurface);
+
+/* ---------- events ---------- */
+/* Long Night moments: time eases down briefly when something happens, or is about to (a comet nearing a world,
+   two worlds about to touch), then eases back up */
+const MOMENT={k:1,hold:0};
+function momentWatch(dt){
+  let near=false;
+  for(const c of S.comets){for(const b of S.bodies){const d=Math.hypot(c.x-b.x,c.y-b.y);if(d<b.r*(b.type==="gas"?TUNE.shieldR:7)){near=true;break}}if(near)break}
+  if(!near&&S.nightCine&&!CINE.active&&findImminent())near=true;
+  if(near)MOMENT.hold=Math.max(MOMENT.hold,.5);
+  MOMENT.hold=Math.max(0,MOMENT.hold-dt);
+  const target=MOMENT.hold>0?TUNE.momentSpeed:1;MOMENT.k+=(target-MOMENT.k)*Math.min(1,dt*(target<MOMENT.k?6:2.2));
+}
+function drawMomentVeil(){const v=1-MOMENT.k;if(v<.02)return;
+  const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.35,W/2,H/2,Math.max(W,H)*.75);g.addColorStop(0,"rgba(3,4,12,0)");g.addColorStop(1,`rgba(3,4,12,${.5*v})`);
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
+function handle(ev){
+  for(const e of ev)if(EVENT_HAPTIC[e.k])buzz(EVENT_HAPTIC[e.k]);
+  if(S&&S.mode==="night"&&ev.some(e=>e.k!=="eject"&&e.k!=="cometStar"&&e.k!=="lifeStage"&&e.k!=="lifeFade"))MOMENT.hold=TUNE.momentHold;
+  for(const e of ev){
+    if(e.k==="merge"&&CINE.active&&(inCine(e.a)||inCine(e.c)))cineImpact(e);
+    if(e.k==="merge"){burst(e.n.x,e.n.y,e.a.color||TYPES[e.a.type].color,e.c.color||TYPES[e.c.type].color,46);if(S.mode!=="done")addFloat(e.n.x,e.n.y,"+15 merge","#ffd9a0");
+      toast(e.a.type===e.c.type&&e.a.type!=="gas"?`${e.a.name} and ${e.c.name} merged into ${e.n.name}.`:`${e.n.name} absorbed ${(e.a===e.n?e.c:(e.a.m<e.c.m?e.a:e.c)).name}.`);
+      if(audio)themeChord([0,2,4]);
+      const dead=[e.a,e.c].filter(w=>(w.stage||0)>0);
+      if(dead.length){addFloat(e.n.x,e.n.y+14,"Life lost","#ff9db4");renderTracker();
+        toast(`The impact wiped out life on ${dead.map(w=>w.name).join(" and ")}.${e.n.type==="rocky"?" It can begin again.":""}`,4200)}}
+    if(e.k==="melt"){makeStream(e.b);S.lost.push({name:e.b.name,why:"melted away"});addFloat(e.b.x,e.b.y,"Melted","#bfe8ff");
+      toast(e.b.name+" melted away into a ring of vapor.");
+      if(audio&&soundOn){const f=noteFor(e.b).f;tone(f,3.2,.1);setTimeout(()=>tone(f*.75,3.4,.08),450);setTimeout(()=>tone(f*.5,4,.07),950)}}
+    if(e.k==="cometGiant"){burst(e.c.x,e.c.y,"#cfeaff",e.b.color||TYPES.gas.color,26);addFloat(e.b.x,e.b.y,"+10 shielded","#bfe4ff");
+      toast(`${e.b.name} swallowed a comet, shielding the inner worlds.`);if(audio&&soundOn){const b=theme().base;tone(b,2.6,.09);setTimeout(()=>tone(b*1.5,2.6,.06),120)}}
+    if(e.k==="deflect"){addFloat(e.b.x,e.b.y,"+10 shielded","#bfe4ff");toast(`${e.b.name} bent a comet away.`);if(audio)themeChord([2,4])}
+    if(e.k==="capture"){burst(e.c.x,e.c.y,"#e6f3ff","#ffffff",22);addFloat(e.b.x,e.b.y,"New moon +5","#ffd9a0");
+      toast(`${e.b.name} captured a comet. It now has a moon, ${e.m.name}.`,4200);if(audio)themeChord([0,2,4,6])}
+    if(e.k==="cometHit"){burst(e.b.x,e.b.y,"#e6f3ff",e.b.color||TYPES[e.b.type].color,40);addFloat(e.b.x,e.b.y,"Comet strike","#ff9db4");
+      toast(e.setback?`A comet struck ${e.b.name}. Mass extinction: life fell back to ${LIFE_NAMES[e.setback.to].toLowerCase()}.`:`A comet struck ${e.b.name} and knocked it off course.`,e.setback?4200:undefined);if(e.setback){addFloat(e.b.x,e.b.y+14,"Extinction","#ff9db4");renderTracker()}if(audio&&soundOn){const f=noteFor(e.b).f;tone(f*.5,3,.12);setTimeout(()=>tone(f*.375,3.4,.08),260)}}
+    if(e.k==="lifeStage"){const b=e.b;addFloat(b.x,b.y,"+"+(TUNE.lifePts[e.s]-TUNE.lifePts[e.s-1])+" life","#b8f5c4");renderTracker();
+      toast(e.s===1?`Life has begun on ${b.name}.`:e.s===2?`${b.name} is turning green.`:`${b.name} is thriving.`,3600);
+      if(audio)themeChord(e.s===1?[0,2,4]:e.s===2?[0,2,4,6]:[0,2,4,6,7])}
+    if(e.k==="lifeFade"){const b=e.b;renderTracker();toast(`Life on ${b.name} is fading outside the warm zone, back to ${LIFE_NAMES[e.s].toLowerCase()}.`,3600)}
+    if(e.k==="lifeLost"){const b=e.b;addFloat(b.x,b.y,"Life lost","#ff9db4");renderTracker();
+      toast(e.why==="boiled"?`${b.name} spent too long near the star. Its life boiled away.`:`${b.name} spent too long out in the cold. Its life froze.`,4200);
+      if(audio&&soundOn){const f=noteFor(b).f;tone(f*.75,3,.09);setTimeout(()=>tone(f*.5,3.6,.07),400)}}
+    if(e.k==="cometStar"){burst(e.c.x,e.c.y,S.star.color,"#ffffff",14)}
+    if(e.k==="eject"||e.k==="swallow"||e.k==="melt"){const o=e.b.origins||[e.b.id];for(const p of S.placed)if(o.includes(p.id))p.lost=true;renderTracker()}
+    if(e.k==="eject"){S.lost.push({name:e.b.name,why:"lost to the void"+((e.b.stage||0)>0?", taking its life with it":"")});toast(e.b.name+" was flung into the void.")}
+    if(e.k==="swallow"){S.lost.push({name:e.b.name,why:"fell into the star"+((e.b.stage||0)>0?", taking its life with it":"")});burst(0,0,S.star.color,"#ffffff",30);addFloat(0,-S.star.radius,"Lost","#ff9db4");toast(e.b.name+" fell into the star.")}
+  }
+}
+
+/* ---------- audio ---------- */
+/* each star has its own musical theme: key, scale, backdrop pad, echo and Long Night tempo */
+const THEMES={
+  /* all three share one soft pad recipe and one bell voice; only the key, chord shape, brightness and pace differ */
+  "Yellow star":{base:130.81,scale:[0,2,4,7,9,12,14,16,19,21,24],             // C major pentatonic: warm, hopeful
+    pad:{notes:[0,7,12,16,19],lp:700,level:.09,lfo:.05},echo:[.34,.38],beat:.6},
+  "Red dwarf":{base:110,scale:[0,3,5,7,10,12,15,17,19,22,24],                 // A minor pentatonic: slower, lower, wistful
+    pad:{notes:[0,7,12,15,19],lp:540,level:.09,lfo:.035},echo:[.42,.42],beat:.8},
+  "Blue giant":{base:146.83,scale:[0,2,4,7,9,12,14,16,19,21,24],              // D major pentatonic: brighter and airier
+    pad:{notes:[0,7,14,16,19],lp:900,level:.08,lfo:.065},echo:[.3,.4],beat:.55}
+};
+const theme=()=>THEMES[S.star.name];
+/* inner (fast) worlds get the higher notes but play softer */
+function noteFor(b){
+  const th=theme(),sc=th.scale,a=semiMajor(b,S.GM)||Math.hypot(b.x,b.y);
+  let idx=Math.round((1-Math.min(1,a/S.worldR))*(sc.length-1));idx=Math.max(0,Math.min(sc.length-1,idx));
+  let f=th.base*Math.pow(2,sc[idx]/12);if(b.type==="gas")f/=2;
+  const soft=1-.5*idx/(sc.length-1);
+  return {f,soft};
+}
+/* every world sings with the same soft bell; types and variants only shade it, so everything blends */
+const INSTRUMENTS={
+  rocky:{attack:.06,dur:2.4,lp:1400},                 // the original soft bell
+  ice:{attack:.05,dur:3,lp:1800,air:.025},            // a touch of high air, a longer ring
+  gas:{attack:.3,dur:3.4,lp:900,vol:.7}               // fades in slowly, sits lower; a little quieter since low notes were lifted an octave
+};
+const VARIANT_SOUND={
+  Ember:{lpMul:.75},              // warmer, darker
+  Dune:{attackAdd:.05},           // softer, breathier start
+  Frost:{oct:2,vol:.6},           // an octave higher, quieter
+  "Deep ice":{oct:.5,vol:1.15},   // an octave lower
+  Ringed:{shimmer:true,vol:.42}, // a faint answering echo, kept quiet (it was too loud)
+  Rose:{fifth:true}               // a soft fifth above
+};
+function instFor(b){return Object.assign({lpMul:1,attackAdd:0,oct:1,vol:1},INSTRUMENTS[b.type],VARIANT_SOUND[b.vname]||{})}
+function initAudio(){
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
+  const c=new AC(),master=c.createGain();master.gain.value=.28;
+  /* a gentle high-pass on everything: no rumble below ~80 Hz (felt as pressure in headphones, buzzes on phone speakers) */
+  const hp0=c.createBiquadFilter();hp0.type="highpass";hp0.frequency.value=80;hp0.Q.value=.6;master.connect(hp0);
+  /* a gentle limiter after it: stacked chords and echoes can never swell into something loud */
+  const hp=c.createDynamicsCompressor();hp.threshold.value=-26;hp.knee.value=18;hp.ratio.value=5;hp.attack.value=.01;hp.release.value=.35;hp0.connect(hp);
+  const delay=c.createDelay(1);delay.delayTime.value=.34;const fb=c.createGain();fb.gain.value=.38;const lp=c.createBiquadFilter();lp.type="lowpass";lp.frequency.value=2200;
+  hp.connect(c.destination);hp.connect(delay);delay.connect(lp);lp.connect(fb);fb.connect(delay);lp.connect(c.destination);
+  /* a soft shared reverb (a generated 3-second tail) so every sound sits in the same space */
+  try{
+    const len=Math.floor(c.sampleRate*3),ir=c.createBuffer(2,len,c.sampleRate);
+    for(let ch=0;ch<2;ch++){const d=ir.getChannelData(ch);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3)}
+    const verb=c.createConvolver();verb.buffer=ir;const wet=c.createGain();wet.gain.value=.22;
+    hp.connect(verb);verb.connect(wet);wet.connect(c.destination);
+  }catch(err){}
+  return {c,master,delay,fb};
+}
+/* switch the echo and the backdrop pad to the current star's theme (crossfading the pad) */
+function applyTheme(){
+  if(!audio||!S)return;const th=theme(),t=audio.c.currentTime;
+  audio.delay.delayTime.setTargetAtTime(th.echo[0],t,.3);audio.fb.gain.setTargetAtTime(th.echo[1],t,.3);
+  if(pad&&pad.theme!==S.star.name){stopPad();if(soundOn&&!paused)startPad()}
+}
+/* a planet's voice: the instrument for its type, colored by its variant */
+/* no note sits below ~105 Hz (the themes' own lowest notes, 110 Hz and up, are untouched): anything lower moves up by octaves, so it is the same note, just gentler */
+const LOW_FLOOR=105;
+const HIGH_CEIL=900;   // and nothing above ~900 Hz, where a pure tone starts to sound like a beep
+function lift(f){while(f<LOW_FLOOR)f*=2;while(f>HIGH_CEIL)f/=2;return f}
+/* snap any pitch to the nearest note of the current star's scale, so event sounds always fit the music */
+function inKey(f){
+  if(!S)return f;const th=theme(),pcs=[...new Set(th.scale.map(x=>x%12))];
+  const n=12*Math.log2(f/th.base),oct=Math.floor(n/12),w=n-oct*12;let best=pcs[0],bd=99;
+  for(const pc of pcs.concat(pcs.map(x=>x+12))){const d=Math.abs(w-pc);if(d<bd){bd=d;best=pc}}
+  return th.base*Math.pow(2,(oct*12+best)/12);
+}
+function voice(f,vol,ins){
+  if(!audio||!soundOn)return;const {c,master}=audio,t=c.currentTime;
+  f=lift(inKey(f*ins.oct));vol*=ins.vol;
+  const attack=ins.attack+ins.attackAdd,dur=ins.dur;
+  const out=c.createGain(),filt=c.createBiquadFilter();filt.type="lowpass";filt.frequency.value=ins.lp*ins.lpMul;
+  out.connect(filt);filt.connect(master);
+  out.gain.setValueAtTime(0,t);out.gain.linearRampToValueAtTime(vol,t+attack);out.gain.exponentialRampToValueAtTime(.0005,t+dur);
+  /* the v1.1 bell: a pure sine with a faint octave above */
+  const parts=[[f,1],[f*2,.05]];
+  if(ins.air)parts.push([f*4,ins.air]);
+  if(ins.fifth)parts.push([inKey(f*1.5),.22]);
+  for(const [pf,pv] of parts){const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.value=pf;g.gain.value=pv;
+    o.connect(g);g.connect(out);o.start(t);o.stop(t+dur+.1);}
+  if(ins.shimmer){  // a faint, slightly detuned answer a moment later
+    const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.value=f*2;o.detune.value=6;
+    g.gain.setValueAtTime(0,t+.25);g.gain.linearRampToValueAtTime(vol*.18,t+.6);g.gain.exponentialRampToValueAtTime(.0005,t+dur);
+    o.connect(g);g.connect(filt);o.start(t);o.stop(t+dur+.1);
+  }
+}
+let toneTimes=[];
+function tone(f,dur,vol){
+  if(!audio||!soundOn)return;f=lift(inKey(f));const {c,master}=audio,t=c.currentTime;
+  toneTimes=toneTimes.filter(x=>t-x<.5);if(toneTimes.length>=5)return;toneTimes.push(t);   // never a pile-up of sounds
+  vol=Math.min(vol,.1);
+  const o=c.createOscillator(),o2=c.createOscillator(),g=c.createGain();o.type="sine";o2.type="sine";o.frequency.value=f;o2.frequency.value=f*2;
+  const g2=c.createGain();g2.gain.value=.05;o2.connect(g2);g2.connect(g);o.connect(g);
+  const soft=c.createBiquadFilter();soft.type="lowpass";soft.frequency.value=1400;g.connect(soft);soft.connect(master);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.14);g.gain.exponentialRampToValueAtTime(.0005,t+dur);
+  o.start(t);o2.start(t);o.stop(t+dur+.05);o2.stop(t+dur+.05);
+}
+let lastPluck=0;
+function pluck(b){
+  if(!audio||!soundOn)return;
+  const now=audio.c.currentTime;if(now-lastPluck<TUNE.pluckGap)return;
+  if(b.lastChime&&now-b.lastChime<TUNE.chimeRest)return;   // fast inner worlds rest between chimes
+  lastPluck=now;b.lastChime=now;
+  const {f,soft}=noteFor(b);
+  voice(f,.2*soft,instFor(b));
+}
+/* chords sit below a single planet chime: each note is soft, softer still when there are more of them */
+function chord(fs,k){const v=(fs.length>3?.04:.05)*(k||1);fs.forEach((f,i)=>setTimeout(()=>tone(f,2.8,v),i*110))}
+/* a soft rolled chord built from the current star's scale (degrees index into its scale) */
+function themeChord(degs,k){if(!S)return;const th=theme();chord(degs.map(d=>th.base*Math.pow(2,th.scale[Math.min(d,th.scale.length-1)]/12)),k)}
+/* ambient pad: a slow, filtered drone the planet chimes sit on */
+let pad=null;
+function startPad(){
+  if(!audio||pad||!S)return;const {c}=audio,t=c.currentTime,th=theme(),P=th.pad;
+  const out=c.createGain();out.gain.setValueAtTime(0,t);out.gain.linearRampToValueAtTime(P.level,t+4);
+  const lp=c.createBiquadFilter();lp.type="lowpass";lp.frequency.value=P.lp;lp.Q.value=.7;
+  const lfo=c.createOscillator(),lfoG=c.createGain();lfo.frequency.value=P.lfo;lfoG.gain.value=P.lp*.5;lfo.connect(lfoG);lfoG.connect(lp.frequency);lfo.start();
+  const oscs=[lfo],DET=[-4,5,-3,4,-6];
+  /* the v1.1 pad: one gently detuned saw per note, softened by the slowly moving filter */
+  P.notes.forEach((s,i)=>{const o=c.createOscillator();o.type="sawtooth";o.frequency.value=th.base/2*Math.pow(2,s/12);o.detune.value=DET[i%DET.length];
+    const g=c.createGain();g.gain.value=.16;o.connect(g);g.connect(lp);o.start();oscs.push(o)});
+  lp.connect(out);out.connect(audio.master);
+  pad={out,oscs,lp,theme:S.star.name,baseLp:P.lp};
+}
+/* the pad brightens as more worlds sit in their zones, and as the Long Night moves toward dawn */
+function tunePad(night,ramp){
+  if(!pad||!audio)return;
+  let z=0;for(const b of S.bodies){const r=Math.hypot(b.x,b.y);if((b.type==="rocky"&&r>=S.star.warm[0]&&r<=S.star.warm[1])||(b.type==="ice"&&r>=S.star.frost))z++}
+  const target=pad.baseLp*.65+z*pad.baseLp*.17+(night?ramp*pad.baseLp*.65:0);
+  pad.lp.frequency.setTargetAtTime(target,audio.c.currentTime,1.5);
+}
+/* Long Night melody: a steady tempo that walks through the surviving worlds from the star outward,
+   so faster orbits never mean faster music. Harmonies add a soft fifth above. */
+function nightNote(){
+  if(!audio||!soundOn||!S.bodies.length)return;
+  const list=S.bodies.slice().sort((a,b)=>Math.hypot(a.x,a.y)-Math.hypot(b.x,b.y));
+  const b=list[S.beatIdx%list.length];S.beatIdx++;
+  const {f,soft}=noteFor(b);
+  voice(f,.15*soft,instFor(b));b.ping=1;
+  if(harmonies().some(h=>h.a===b||h.c===b))setTimeout(()=>tone(f*1.5,2.6,.05*soft),160);
+}
+function stopPad(){
+  if(!pad||!audio)return;const {c}=audio,t=c.currentTime,p=pad;pad=null;
+  p.out.gain.cancelScheduledValues(t);p.out.gain.setValueAtTime(p.out.gain.value,t);p.out.gain.linearRampToValueAtTime(0,t+1.5);
+  setTimeout(()=>{p.oscs.forEach(o=>{try{o.stop()}catch(err){}})},1700);
+}
+
+/* ---------- UI ---------- */
+let toastTimer=0;
+function toast(msg,ms){if(CINE.active)return;recEvent("toast",[msg,ms]);const el=$("toast");el.textContent=msg;el.classList.remove("fade");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.add("fade"),ms||2600)}
+function renderHand(){
+  const h=$("hand");h.textContent="";
+  S.hand.forEach((card,i)=>{const T=TYPES[card.type],v=V(card),b=document.createElement("button");b.type="button";b.className="card";b.id="card"+i;
+    b.setAttribute("aria-pressed",String(i===selected));b.disabled=!canAim();
+    const orb=document.createElement("span");orb.className="orb";orb.style.background=`radial-gradient(circle at 35% 35%, #fff 0%, ${cardColor(card)} 35%, ${shade(cardColor(card),-.75)} 100%)`;
+    const size=Math.round((card.type==="gas"?28:20)*v.rm);orb.style.width=size+"px";orb.style.height=size+"px";
+    orb.style.boxShadow=v.ring?`0 0 14px ${rgba(cardColor(card),.55)}, 0 0 0 3px rgba(9,11,30,.9), 0 0 0 4.5px ${rgba(cardColor(card),.7)}`:`0 0 14px ${rgba(cardColor(card),.55)}`;
+    const n=document.createElement("span");n.className="name";n.textContent=cardName(card);
+    const d=document.createElement("span");d.className="desc";
+    d.textContent=card.type==="gas"?v.trait+".":T.desc+(v.trait==="Balanced"?".":". "+v.trait+".");
+    b.append(orb,n,d);b.addEventListener("click",()=>{
+      if(FOLLOW.id!=null)stopFollow();
+      armed=true;
+      buzz("tick",true);if(selected===i&&portrait.visible)hidePortrait();else{selected=i;showPortrait(S.hand[i])}
+      renderHand();renderDockSel()});h.appendChild(b);});
+}
+function renderTracker(){
+  const tr=$("tracker");tr.textContent="";
+  for(let i=0;i<S.count;i++){const s=document.createElement("span"),p=S.placed[i];s.className="slot";
+    if(p){const c=p.color||TYPES[p.type].color;s.classList.add("used");s.style.background=c;s.style.boxShadow=`0 0 8px ${rgba(c,.6)}`;if(p.lost)s.classList.add("lost");const bb=S.bodies.find(b=>(b.origins||[b.id]).includes(p.id));if(bb&&(bb.stage||0)>0&&!p.lost)s.classList.add("alive")}
+    tr.appendChild(s)}
+  const lost=S.placed.filter(p=>p.lost).length;
+  tr.setAttribute("aria-label",`${S.placed.length} of ${S.count} worlds placed${lost?", "+lost+" lost":""}`);
+}
+/* hide or show the cards; the sky zooms to use the freed space */
+let dockCollapsed=false;
+function applyDock(){
+  $("dock").classList.toggle("collapsed",dockCollapsed);
+  $("dockToggle").setAttribute("aria-expanded",String(!dockCollapsed));
+  $("dockToggleLabel").textContent=dockCollapsed?"Show cards":"Hide cards";
+  if(S)resize();
+}
+$("dockToggle").addEventListener("click",()=>{
+  dockCollapsed=!dockCollapsed;applyDock();if(dockCollapsed)hidePortrait();
+});
+function renderDockSel(){
+  const card=S.hand[selected],v=V(card);
+  $("dockSelOrb").style.background=`radial-gradient(circle at 35% 35%, #fff 0%, ${cardColor(card)} 35%, ${shade(cardColor(card),-.75)} 100%)`;
+  $("dockSelName").textContent=canAim()?"Next: "+cardName(card):"";
+  $("dockSelOrb").style.visibility=canAim()?"":"hidden";
+}
+function syncUI(){
+  renderDockSel();
+  $("starLabel").textContent=S.star.name;
+  $("starDot").style.background=S.star.color;$("starDot").style.boxShadow=`0 0 8px ${S.star.color}`;
+  renderTracker();
+  $("rewindBtn").disabled=!(hist.length&&S.mode==="flow");
+  $("pauseBtn").hidden=!(S.mode==="flow"||S.mode==="night"||S.mode==="done");
+  $("pauseBtn").textContent=paused?"Resume":"Pause";
+  $("skipBtn").hidden=S.mode!=="night";
+  $("resultsBtn").hidden=!(S.mode==="done"&&$("results").hidden);
+  $("rewindBtn").hidden=S.mode==="done";
+  const hint=$("hint");
+  if(S.mode==="flow"){
+    if(S.turn>=S.count)hint.textContent="All worlds placed. The Long Night begins in a moment.";
+    else hint.textContent=S.turn===0?"Touch the sky where a world should start, then drag along its path. Worlds orbit counterclockwise. Release on the dashed ring for a near-circle.":"Your worlds keep moving. Time slows while you aim. Touch and drag to launch the next one.";
+  }
+  if(S.mode==="night")hint.textContent="The Long Night. A billion years pass. Will life hold on?";
+  if(S.mode==="done")hint.textContent="Your finished system, still turning. Your score is final.";
+  renderHand();
+}
+$("rewindBtn").addEventListener("click",rewind);
+$("newBtn").addEventListener("click",()=>newSystem());
+$("againBtn").addEventListener("click",()=>newSystem());
+$("starName").addEventListener("click",()=>toast(S.star.name+": "+S.star.desc,5000));
+$("sameStarBtn").addEventListener("click",()=>newSystem(S.star));
+$("replayBtn").addEventListener("click",startReplay);
+$("saveRunBtn").addEventListener("click",saveRun);
+$("savedBtn").addEventListener("click",openSaved);$("savedBtn2").addEventListener("click",openSaved);
+$("savedClose").addEventListener("click",()=>{$("saved").hidden=true});
+$("sShot").addEventListener("click",savePicture);
+$("rpExit").addEventListener("click",()=>endReplay(true));
+$("admireBtn").addEventListener("click",()=>{$("results").hidden=true;syncUI()});
+$("resultsBtn").addEventListener("click",()=>{$("results").hidden=false;syncUI()});
+/* pausing freezes the sky and the music together */
+function setPaused(v){
+  paused=v;
+  if(audio){if(v){if(audio.c.state==="running")audio.c.suspend()}
+    else if(soundOn){if(audio.c.state==="suspended")audio.c.resume();startPad()}}
+}
+$("pauseBtn").addEventListener("click",()=>{setPaused(!paused);syncUI()});
+$("skipBtn").addEventListener("click",()=>{if(S.mode==="night"){setPaused(false);fastForwardNight()}});
+/* browsers only allow sound after a touch, so sound starts on the first touch anywhere */
+/* iPhone only unlocks sound inside certain touch events, so keep trying on every touch until it is actually running */
+/* iPhone only trusts sound started when a finger lifts or taps (not on touch-down), and wants real sound
+   to begin in that moment. So: create and resume audio only on lift/tap, play a soft welcome chord right then,
+   and keep trying on each lift/tap until it is truly running. Works even while How to Play is open. */
+const UNLOCK_EVENTS=["touchend","pointerup","click"];
+let audioUnlocked=false;
+function unlockAudio(){
+  if(audioUnlocked)return;
+  if(!audio)audio=initAudio();if(!audio)return;
+  const c=audio.c;
+  try{const b=c.createBuffer(1,1,22050),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(0)}catch(err){}
+  const done=()=>{
+    if(audioUnlocked||c.state!=="running")return;
+    audioUnlocked=true;
+    for(const ev of UNLOCK_EVENTS)document.removeEventListener(ev,unlockAudio,true);
+    if(paused){c.suspend();return}
+    if(soundOn){startPad();themeChord([0,2,4],.35)}   // must stay a real sound for iPhone, just very soft
+  };
+  const p=c.resume();if(p&&p.then)p.then(done,()=>{});
+  done();
+}
+for(const ev of UNLOCK_EVENTS)document.addEventListener(ev,unlockAudio,true);
+$("hapticBtn").setAttribute("aria-checked",String(hapticsOn));
+$("hapticBtn").addEventListener("click",()=>{hapticsOn=!hapticsOn;$("hapticBtn").setAttribute("aria-checked",String(hapticsOn));
+  try{localStorage.setItem("orrery-haptics",hapticsOn?"on":"off")}catch(err){}if(hapticsOn)buzz("medium",true)});
+$("soundBtn").addEventListener("click",()=>{
+  if(!audio)audio=initAudio();if(!audio)return;
+  soundOn=!soundOn;if(soundOn&&audio.c.state==="suspended")audio.c.resume();
+  $("soundBtn").setAttribute("aria-checked",String(soundOn));
+  if(soundOn){startPad();themeChord([5,7,9],.5)}else stopPad();
+});
+function fastForwardNight(){
+  S.years=1e9;
+  const ev=advance(S,S.simLeft,true);S.simLeft=0;handle(ev);for(const b of S.bodies)b.trail=[];finish();
+}
+function finish(){
+  REC.last=-1;recFrame(0);REC.on=false;
+  MOMENT.k=1;MOMENT.hold=0;resetCine();stopFollow();S.comets=[];S.cometWarn=null;
+  S.mode="done";syncUI();
+  const rows=$("resRows");rows.textContent="";
+  const add=(a,b,sub)=>{const li=document.createElement("li");const x=document.createElement("span");x.textContent=a;
+    if(sub){const sm=document.createElement("small");sm.textContent=sub;x.appendChild(sm)}
+    const y=document.createElement("span");y.textContent=b;li.append(x,y);rows.appendChild(li)};
+  let total=0;
+  for(const b of S.bodies){const {p,parts}=bodyPoints(b);total+=p;add(`${b.name} · ${b.label||TYPES[b.type].label}`,"+"+p,parts.map(q=>q[0]+" +"+q[1]).join(" · "))}
+  const hs=harmonies();for(const h of hs){total+=25;add(`Harmony ${h.lab} · ${h.a.name} & ${h.c.name}`,"+25")}
+  const best=Math.max(0,...S.bodies.map(b=>b.stage||0));
+  for(const l of S.lost)add(`${l.name} ${l.why}`,"0");
+  if(!S.bodies.length)add("No worlds survived","0");
+  $("resTotal").textContent=total;S.finalScore=total;
+  $("resStar").textContent=S.star.name+" · 1 billion years";
+  $("resTitle").textContent=best===3?"Life thrived":best===2?"A green world endured":best===1?"Life held on":S.bodies.length>=5?"Your system endured":S.bodies.length?"Some worlds endured":"The night took everything";
+  $("results").hidden=false;syncUI();
+  if(audio)themeChord([0,2,4,5]);
+  if(S.mode==="done"&&!REPLAY.active)setTimeout(()=>buzz("success"),250);
+}
+
+/* ---------- loop ---------- */
+let padTimer=0;
+function frame(ts){
+  const t=ts/1000,dt=Math.min(.05,lastT?t-lastT:0);lastT=t;
+  if(S&&!paused&&S.placed.length>0&&(S.mode==="flow"||S.mode==="night")){
+    const night=S.mode==="night";
+    if(night)S.nightT=(S.nightT||0)+dt;
+    const ramp=night?Math.min(1,S.nightT/TUNE.nightRamp):0;
+    const speed=night?1+(TUNE.nightSpeed-1)*ramp*ramp:(aim?TUNE.aimSpeed:TUNE.flowSpeed);
+    if(night&&!CINE.active)momentWatch(dt);else{MOMENT.k=1;MOMENT.hold=0}
+    const cs=(CINE.active?CINE.ts:MOMENT.k)*(SURF.active?TUNE.surfSpeed:1);   // slow motion during a cinematic or a Long Night moment
+    const simDt=night?Math.min(S.simLeft,dt*speed*cs):dt*speed*cs;
+    for(const b of S.bodies)b.prevY=b.y;
+    const ev=advance(S,simDt,true);handle(ev);recFrame(dt);
+    /* about to collide? start a cinematic (every time while building, only the first one in the Long Night) */
+    if(!CINE.active&&!aim&&!SURF.active&&(!night||!S.nightCine)){const pr=findImminent();if(pr){if(night)S.nightCine=true;startCine(pr[0],pr[1])}}
+    if(!night)S.years+=simDt*TUNE.yearsPerSim;
+    for(const b of S.bodies){if(!night&&b.x>0&&((b.prevY<0&&b.y>=0)||(b.prevY>0&&b.y<=0))){b.ping=1;if(audio)pluck(b)}
+      pushTrail(b);spawnDust(b);spawnTail(b,dt*cs);}
+    updateStreams(simDt,dt);spinMoons(simDt);updateCometWarn(simDt,dt,night);cometTrails(dt*cs);
+    if(night){S.nightBeat+=dt;if(S.nightBeat>=theme().beat){S.nightBeat=0;nightNote()}}
+    padTimer+=dt;if(padTimer>.5){padTimer=0;tunePad(night,ramp)}
+    if(aim&&(++aim.frame%4===0))buildPreview();
+    if(night){S.simLeft-=simDt;if(S.nightY0==null)S.nightY0=S.years;S.years=S.nightY0+(1e9-S.nightY0)*Math.min(1,1-S.simLeft/TUNE.nightSim);if(S.simLeft<=1e-6){S.years=1e9;finish()}}
+    else if(S.turn>=S.count&&!CINE.active){S.nightIn-=dt;if(S.nightIn<=0){S.mode="night";S.simLeft=TUNE.nightSim;S.nightT=0;S.nightY0=S.years;S.cometIn=Math.min(S.cometIn,6+Math.random()*6);toast("The Long Night begins.");buzz("medium");syncUI()}}
+  }
+  /* after the results, the finished system keeps turning so you can admire it (score is already final) */
+  if(S&&REPLAY.active)updateReplay(dt);
+  else if(S&&!paused&&S.mode==="done"&&$("results").hidden){
+    for(const b of S.bodies)b.prevY=b.y;
+    handle(advance(S,dt*TUNE.flowSpeed*(SURF.active?TUNE.surfSpeed:1),false));
+    for(const b of S.bodies){if(b.x>0&&((b.prevY<0&&b.y>=0)||(b.prevY>0&&b.y<=0))){b.ping=1;if(audio)pluck(b)}
+      pushTrail(b);spawnDust(b);}
+    updateStreams(dt*TUNE.flowSpeed,dt);spinMoons(dt*TUNE.flowSpeed);
+  }
+  if(S&&!paused)updateCine(dt);
+  if(S)updateFollow(dt);
+  if(S)for(const b of S.bodies)b.ping=Math.max(0,b.ping-dt*1.4);
+  if(SURF.active)drawSurface(t,dt);else draw(t,dt);
+  drawPortrait(dt);
+  if(S){$("year").textContent=fmtYears(S.years);$("year").classList.toggle("long",S.years>=1e6);$("score").textContent=S.mode==="done"?S.finalScore:totalScore()}
+  requestAnimationFrame(frame);
+}
+/* everything that gives off light; drawn once normally and once more into the bloom layer */
+function drawEmissive(t,isGlow){
+  drawTrails(isGlow);
+  drawStreams();
+  drawDust();
+  drawStar(t);
+  for(const b of S.bodies)drawBody(b,null,isGlow);
+  drawMoons(isGlow);
+  drawLife(t,isGlow);
+  drawComets(isGlow);
+  drawFx();
+}
+function bloom(t){
+  ctx=gctx;
+  gctx.setTransform(1,0,0,1,0,0);gctx.clearRect(0,0,glow.width,glow.height);
+  gctx.setTransform(GLOW_SCALE,0,0,GLOW_SCALE,0,0);
+  drawEmissive(t,true);
+  let src=glow;
+  for(const m of mips){m.x.setTransform(1,0,0,1,0,0);m.x.clearRect(0,0,m.c.width,m.c.height);m.x.imageSmoothingEnabled=true;
+    m.x.drawImage(src,0,0,m.c.width,m.c.height);src=m.c;}
+  ctx=mainCtx;
+  ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=true;ctx.globalCompositeOperation="lighter";
+  const cw=canvas.width,ch=canvas.height;
+  ctx.globalAlpha=.22;ctx.drawImage(glow,0,0,cw,ch);
+  ctx.globalAlpha=.3;ctx.drawImage(mips[0].c,0,0,cw,ch);
+  ctx.globalAlpha=.36;ctx.drawImage(mips[1].c,0,0,cw,ch);
+  ctx.globalAlpha=.42;ctx.drawImage(mips[2].c,0,0,cw,ch);
+  ctx.globalAlpha=1;ctx.globalCompositeOperation="source-over";
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+function draw(t,dt){
+  ctx=mainCtx;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  drawSky(t);
+  if(!S)return;
+  drawZones(t);
+  drawOrbits();
+  const hs=harmonies();
+  if(S.mode!=="done")for(const h of hs)if(!announced.has(h.key)){announced.add(h.key);toast(`Harmony ${h.lab}: ${h.a.name} and ${h.c.name} move in rhythm.`);
+    addFloat((h.a.x+h.c.x)/2,(h.a.y+h.c.y)/2,"+25 harmony","#ffd9a0");buzz("light");if(audio)themeChord([4,6,7])}
+  drawHarmony(t,hs);
+  updateFx(dt*(CINE.active?Math.max(.3,CINE.ts*2.5):1));
+  drawEmissive(t,false);
+  bloom(t);
+  drawLetterbox();
+  drawMomentVeil();
+  drawCometWarn(t);
+  drawFloaters(dt);
+  drawAim(t);
+}
+
+/* How to play: opens on the first visit, pauses the sky while open */
+let helpPrevPaused=false;
+function openHelp(){helpPrevPaused=paused;setPaused(true);$("help").hidden=false;$("helpClose").focus();syncUI()}
+function closeHelp(){$("help").hidden=true;setPaused(helpPrevPaused);syncUI();try{localStorage.setItem("orrery-help-seen","1")}catch(err){}}
+$("helpBtn").addEventListener("click",openHelp);
+$("helpClose").addEventListener("click",closeHelp);
+
+window.addEventListener("resize",()=>{if(S)resize();sizePortrait();if(SURF.active)sizeSurface()});
+sizePortrait();
+applyDock();
+newSystem();
+let seen=false;try{seen=localStorage.getItem("orrery-help-seen")==="1"}catch(err){}
+if(!seen)openHelp();
+requestAnimationFrame(frame);
+})();
+</script>
