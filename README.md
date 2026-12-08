@@ -15,4 +15,4 @@ Built in collaboration with **Claude** (Anthropic).
 
 Copyright © 2026 Michael Day. All rights reserved. See [LICENSE](LICENSE).
 You're welcome to play; please don't copy or redistribute the code or art.
-Questions or permissions: mikewday@gmail.com
+Questions or permissions: reach me through GitHub at https://github.com/mikewday.
